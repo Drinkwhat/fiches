@@ -1,66 +1,64 @@
 # Fiches
 
-*Poker chips on your phone, real cards on the table. A chip counter for home games: Texas Hold'em with blinds, side pots and undo, plus tombola and free play. React client, one AWS Lambda, one DynamoDB table. The interface is in Italian.*
+Poker chips on your phone, real cards on the table. *Fiches* is Italian for poker chips, and the app's interface is in Italian.
 
 <p>
-  <img src="docs/partita.gif" height="380" alt="Dal telefono: si toccano le fiches per rilanciare e finiscono nel piatto">
-  <img src="docs/schermo.png" height="380" alt="Lo schermo grande: cinque giocatori attorno al piatto con le loro puntate">
+  <img src="docs/partita.gif" height="380" alt="On the phone: tapping chips to raise sends them into the pot">
+  <img src="docs/schermo.png" height="380" alt="The big screen: five players around the pot with their bets">
 </p>
 
-Conta le fiches dal telefono: le carte (o le cartelle) restano vere sul tavolo.
+- **Separate tables**: whoever creates a table is the banker and invites the others with a code or QR.
+- **Texas Hold'em poker**: automatic blinds and dealer button, blinds that double every so many minutes (set when creating the table, applied from the next hand), call, raise (minimum, half pot, pot, maximum), fold, all-in and side pots. Players keep track of turns themselves.
+- **Big screen**: on a computer or TV, choose "Schermo" and enter the code to show the whole table without taking a seat. Phones show only that player's own situation; anyone playing from a computer sees both.
+- **Tombola** (Italian bingo): the table's creator sets the price of a card; the caller's board (*tabellone*) costs as much as 6 cards. The banker awards prizes from the pot, and once it is empty everyone buys new cards.
+- **Free play**: bet whenever you like; the banker awards the pot, in parts if needed.
+- The banker can top up players and undo the last 10 moves.
+- Changed phones? Enter your name again and ask to rejoin: the banker confirms, or another player does if it is the banker who is rejoining.
+- Tables delete themselves 30 days after the last move.
 
-- **Tavoli separati**: chi crea il tavolo è il banco e invita gli altri con codice o QR.
-- **Poker Texas Hold'em**: bui e dealer automatici, bui che raddoppiano ogni tot minuti (si sceglie creando il tavolo, scattano alla mano successiva), vedo, rilancio (minimo, metà piatto, piatto, massimo), fold, all-in, piatti secondari. I turni li gestite voi.
-- **Schermo grande**: da computer o TV, "Schermo" e il codice mostrano tutto il tavolo senza occupare un posto. Il telefono mostra invece la situazione del singolo giocatore; chi gioca da computer vede entrambe.
-- **Tombola**: chi crea il tavolo decide il prezzo della cartella; il tabellone costa come 6 cartelle. Il banco assegna i premi dal piatto e, quando è vuoto, si ricomprano le cartelle.
-- **Libero**: si punta quando si vuole e il banco assegna il piatto, anche a pezzi.
-- Il banco ricarica le fiches e può annullare le ultime 10 mosse.
-- Chi cambia telefono riscrive il suo nome e chiede di rientrare: conferma il banco o, se è il banco a rientrare, un altro giocatore.
-- I tavoli si cancellano da soli 30 giorni dopo l'ultima mossa.
+## Running locally
 
-## In locale
-
-Serve Node.js 22 o superiore. I tavoli stanno in memoria: si perdono riavviando il server.
+Requires Node.js 22 or later. Tables are kept in memory, so restarting the server clears them.
 
 ```bash
 npm --prefix client install
 npm run build
-npm start          # stampa gli indirizzi da aprire
+npm start          # prints the addresses to open
 npm test
 ```
 
-Per giocare con i telefoni sulla stessa rete Wi-Fi, apri anche sul computer l'indirizzo "Dai telefoni": il QR usa l'indirizzo della pagina e con `localhost` non funzionerebbe.
+To play from phones on the same Wi-Fi network, open the "Dai telefoni" (from phones) address on the computer too: the QR code uses the page's own address, so it would not work with `localhost`.
 
-Per lavorare sull'interfaccia: `npm run dev` e, in un altro terminale, `npm --prefix client start` (http://localhost:3000).
+To work on the interface, run `npm run dev` and, in another terminal, `npm --prefix client start` (http://localhost:3000).
 
-## Pubblicazione su AWS
+## Deploying to AWS
 
-Servono la AWS CLI configurata e un bucket S3 a Milano per caricare il codice. L'indirizzo compare alla fine.
-
-```bash
-AWS_PROFILE=profilo BUCKET=nome-del-bucket npm run deploy
-```
-
-### Protezioni sulla spesa
-
-- CloudFront usa il piano gratuito a costo fisso: nessun extra, nemmeno sotto attacco. Blocca gli IP oltre 10.000 richieste in 5 minuti.
-- La Lambda risponde solo a CloudFront, con al massimo 5 esecuzioni insieme.
-- Se le richieste superano 2.000 al minuto per 3 minuti, o 250.000 in un giorno, l'app si spegne da sola. Per riaccenderla:
+You need the AWS CLI configured and an S3 bucket in Milan (`eu-south-1`) to upload the code. The app's address is printed at the end.
 
 ```bash
-AWS_PROFILE=profilo npm run riaccendi
+AWS_PROFILE=profile BUCKET=bucket-name npm run deploy
 ```
 
-## Struttura
+### Spending safeguards
 
-- `server/game.js`: regole, funzioni pure senza rete né database
-- `server/store.js`: salvataggio su DynamoDB, o in memoria in locale
-- `server/index.js`: handler Lambda, API e file del client
-- `client/`: interfaccia React
-- `breaker/`: spegne l'app quando scattano gli allarmi sulla spesa
-- `template.yaml`: Lambda, DynamoDB e interruttore automatico (Milano)
-- `edge.yaml`: CloudFront, WAF e piano gratuito (us-east-1)
+- CloudFront uses the flat-rate free plan: no overage charges, even under attack. It blocks IPs that exceed 10,000 requests in 5 minutes.
+- The Lambda only answers CloudFront, with at most 5 concurrent executions.
+- If requests exceed 2,000 per minute for 3 minutes, or 250,000 in a day, the app shuts itself down. To turn it back on:
 
-## Licenza
+```bash
+AWS_PROFILE=profile npm run riaccendi
+```
+
+## Structure
+
+- `server/game.js`: the rules, as pure functions with no network or database
+- `server/store.js`: storage in DynamoDB, or in memory when running locally
+- `server/index.js`: Lambda handler, API and client files
+- `client/`: React interface
+- `breaker/`: shuts the app down when the spending alarms go off
+- `template.yaml`: Lambda, DynamoDB and automatic breaker (Milan)
+- `edge.yaml`: CloudFront, WAF and free plan (us-east-1)
+
+## License
 
 [MIT](LICENSE)

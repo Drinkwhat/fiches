@@ -7,37 +7,37 @@
 web
 
 ## Users
-Gruppi di amici che giocano a poker dal vivo, di sera, attorno a un tavolo in casa. Quando due esigenze si scontrano, vince questa serata. L'app serve anche a famiglie che giocano a tombola e ad altri giochi.
+Groups of friends playing live poker in the evening around a table at home. When two needs conflict, that evening wins. The app also serves families playing tombola (Italian bingo) and other games.
 
-Ogni persona usa il proprio telefono. Chi crea il tavolo fa il banco e di solito gioca anche. Un computer o una TV può mostrare tutto il tavolo.
+Everyone uses their own phone. Whoever creates the table is the banker and usually plays too. A computer or TV can show the whole table.
 
 ## Product Purpose
-Conta le fiches al posto di quelle fisiche: le carte, o le cartelle, restano vere sul tavolo. Funziona se nessuno deve fare conti a mano e se guardare il telefono non interrompe la serata.
+Counts chips in place of physical ones: the cards stay real, on the table. It works if nobody has to do sums by hand and if looking at the phone does not interrupt the evening.
 
 ## Positioning
-Sostituisce solo le fiches, non il gioco: niente carte virtuali e niente turni imposti.
+It replaces only the chips, not the game: no virtual cards and no enforced turns.
 
 ## Operating Context
-- Si gioca di persona. I turni li gestiscono i giocatori, non l'app.
-- Si entra con codice o QR, senza account.
-- Lo stato si aggiorna ogni 2 secondi.
-- Il server non sa se la mano è al flop, al turn o al river: puntate pari non significa mano finita.
+- People play in person. Players manage turns, not the app.
+- Joining takes a code or QR, with no account.
+- State refreshes every 2 seconds.
+- The server does not know whether a hand is on the flop, turn or river: even bets do not mean the hand is over.
 
 ## Capabilities and Constraints
-- Poker Texas Hold'em: bui e dealer automatici, aumento dei bui a tempo, vedo, rilancio, fold, all-in, piatti secondari.
-- Tombola: cartelle e tabellone; il banco assegna i premi.
-- Libero: puntate a piacere; il banco assegna il piatto.
-- Il banco ricarica i giocatori e annulla le ultime 10 mosse.
-- Fino a 30 giocatori; nomi fino a 20 caratteri; importi fino a 1 miliardo.
-- Il server serve solo file di testo (HTML, JS, CSS, JSON, SVG): niente font o immagini binarie come file separati.
-- Interfaccia in italiano. Termini: piatto, buio, banco, vedo, rilancio, fold, check, all-in.
+- Texas Hold'em poker: automatic blinds and dealer button, timed blind increases, call, raise, fold, all-in, side pots.
+- Tombola: cards and the caller's board; the banker awards prizes.
+- Free play: bet at will; the banker awards the pot.
+- The banker tops up players and undoes the last 10 moves.
+- Up to 30 players; names up to 20 characters; amounts up to 1 billion.
+- The server only serves text files (HTML, JS, CSS, JSON, SVG): no fonts or binary images as separate files.
+- Interface in Italian. Terms: piatto (pot), buio (blind), banco (banker), vedo (call), rilancio (raise), fold, check, all-in.
 
 ## Product Principles
-- L'importo esatto è sempre scritto in cifre.
-- I comandi della mossa sono raggiungibili senza scorrere.
-- I comandi del banco compaiono quando servono.
-- Le animazioni non bloccano mai una mossa.
+- The exact amount is always written in digits.
+- The controls for a move are reachable without scrolling.
+- The banker's controls appear when they are needed.
+- Animations never block a move.
 
 ## Accessibility & Inclusion
-- WCAG 2.1 AA: contrasto, aree di tocco di almeno 44 px, uso da tastiera e con lettore di schermo.
-- Con «riduci movimento» attivo cambiano solo le cifre.
+- WCAG 2.1 AA: contrast, touch targets of at least 44 px, keyboard and screen reader use.
+- With "reduce motion" on, only the digits change.

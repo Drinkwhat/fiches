@@ -1,6 +1,6 @@
 ---
 name: Fiches
-description: Le fiches vere come comando, su fondo antracite.
+description: Real chips as the controls, on a charcoal background.
 colors:
   ground: "#26272c"
   well: "#1b1c20"
@@ -33,33 +33,33 @@ rounded:
 # Design
 
 ## Overview
-Una stanza di sera, telefoni in mano attorno a un tavolo: fondo scuro che non abbaglia. Il colore viene dalle fiches, il resto è neutro.
+A room in the evening, phones in hand around a table: a dark background that does not glare. Color comes from the chips; everything else is neutral.
 
-## Una schermata, niente scorrimento
-- Ogni schermata del telefono sta nell'altezza visibile, dal 375×553 (iPhone SE con le barre di Safari) in su.
-- In vista restano piatto, le mie fiches e la mossa. Il resto sta nei pannelli Giocatori, Banco e Invita: solo lì si può scorrere.
-- I comandi della mossa stanno in basso, nel riquadro `.dock`.
-- Eccezioni ammesse: telefono in orizzontale e avvisi temporanei (errori, richieste di rientro) su schermi bassi.
+## One screen, no scrolling
+- Every phone screen fits the visible height, from 375×553 (iPhone SE with Safari's bars) upwards.
+- The pot, my chips and the current move stay in view. Everything else lives in the Giocatori (players), Banco (banker) and Invita (invite) sheets, the only places that may scroll.
+- The controls for a move sit at the bottom, in the `.dock` panel.
+- Allowed exceptions: phones in landscape, and temporary notices (errors, rejoin requests) on short screens.
 
 ## Colors
-- Un colore per valore: 1 bianca, 5 rossa, 25 verde, 100 nera, 500 viola, 1000 gialla. Con molte fiches iniziali i valori si moltiplicano per 10, 100...
-- I colori delle fiches indicano solo valori, mai azioni.
-- Avorio: azione principale. Blu: mettere fiches oltre il necessario (Rilancio, Punto). Grigio: tutto il resto.
+- One color per value: 1 white, 5 red, 25 green, 100 black, 500 purple, 1000 yellow. With large starting stacks the values are multiplied by 10, 100...
+- Chip colors only ever indicate values, never actions.
+- Ivory: primary action. Blue: putting in more chips than required (Rilancio, Punto). Gray: everything else.
 
 ## Typography
-- Cifre delle fiches e importi grandi in `Cifre`: è Besley ExtraBold ridotto alle cifre e incorporato nel CSS. Contiene solo cifre e segni: non usarlo per le parole.
-- Tutto il resto nel carattere di sistema.
+- Chip digits and large amounts use `Cifre`: Besley ExtraBold reduced to its digits and embedded in the CSS. It contains only digits and signs, so do not use it for words.
+- Everything else uses the system font.
 
 ## Components
-- **Pila** (`Pile`): fiche vista di tre quarti con tacche sul bordo. Ha un limite di altezza, quindi l'importo esatto è sempre scritto accanto.
-- **Vassoio** (`Tray`): le mie pile. Quando si può puntare, ogni pila è un tasto.
-- **Pannello** (`Sheet`): `<dialog>` nativo, dal basso sul telefono e al centro su schermi grandi.
-- **Quadro generale** (`Board`): ovale fino a 9 giocatori, poi griglia. Le misure seguono `--u`.
+- **Stack** (`Pile`): a chip seen in three-quarter view with notches on its edge. Its height is capped, so the exact amount is always written next to it.
+- **Tray** (`Tray`): my stacks. When betting is possible, each stack is a button.
+- **Sheet** (`Sheet`): a native `<dialog>`, rising from the bottom on phones and centered on large screens.
+- **Overview** (`Board`): an oval for up to 9 players, then a grid. Sizes follow `--u`.
 
 ## Motion
-Le fiches si muovono solo quando si punta e quando si vince: meno di mezzo secondo, senza bloccare i tocchi. I pannelli salgono in 240 ms. Con «riduci movimento» non si muove niente.
+Chips move only when someone bets or wins: under half a second, without blocking taps. Sheets rise in 240 ms. With "reduce motion" nothing moves.
 
 ## Do's and Don'ts
-- Mostrare un comando del banco solo quando serve.
-- Non aprire «Chi vince?» solo perché le puntate sono pari: succede a ogni giro.
-- Niente riquadri dentro riquadri, niente bagliori.
+- Show a banker control only when it is needed.
+- Do not open "Chi vince?" (who wins?) just because bets are even: that happens on every betting round.
+- No boxes inside boxes, no glows.
