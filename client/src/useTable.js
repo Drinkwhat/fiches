@@ -3,13 +3,13 @@ import { api } from './api';
 
 const POLL_MS = 2000;
 
-// Tiene aggiornato il tavolo. Senza token lo guarda soltanto (schermo grande).
+// Keeps the table up to date. Without a token it only watches (big screen).
 export default function useTable(code, token) {
   const [table, setTable] = useState(null);
   const [offline, setOffline] = useState('');
   const [gone, setGone] = useState('');
 
-  // Una risposta lenta non deve sovrascrivere uno stato più recente.
+  // A slow response must not overwrite a newer state.
   const show = useCallback((next) => {
     setTable((old) => (old && old.version > next.version ? old : next));
   }, []);

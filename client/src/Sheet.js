@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 
-// Pannello che sale dal basso (al centro su schermi grandi). Esc, sfondo e Chiudi lo chiudono.
+// A sheet that rises from the bottom (centered on large screens). Esc, the backdrop and "Chiudi" close it.
 export default function Sheet({ title, onClose, children }) {
   const ref = useRef(null);
   const heading = useRef(null);
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal();
-    heading.current.focus(); // si parte dal titolo, non dal tasto Chiudi
+    heading.current.focus(); // start from the title, not the close button
   }, []);
   return (
     <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()}>

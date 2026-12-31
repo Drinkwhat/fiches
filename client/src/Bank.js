@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { fmt } from './format';
 
-// Pannello del banco: quello che serve ogni tanto. Nuova mano e Chi vince? stanno tra i comandi del tavolo.
+// Banker's sheet: things needed now and then. "Nuova mano" and "Chi vince?" are among the table controls.
 export default function Bank({ table, act, busy }) {
   return (
     <>
@@ -27,7 +27,7 @@ function Winners({ players, value, onChange }) {
   );
 }
 
-// `onBack` manca quando non si può più puntare: resta solo da dire chi vince.
+// `onBack` is missing when no more bets are possible: all that is left is to say who wins.
 export function PokerAward({ table, act, busy, onBack }) {
   const [winners, setWinners] = useState({});
   const { pots, players } = table;

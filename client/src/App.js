@@ -12,7 +12,7 @@ const fromUrl = () => {
 };
 
 export default function App() {
-  // Il token sta nello stato: chi arriva dal QR ha già il codice, cambia solo il token.
+  // The token lives in state: people arriving from the QR already have the code, only the token changes.
   const [{ code, token, screen }, setSeat] = useState(fromUrl);
 
   const open = (next, asScreen = false) => {

@@ -1,4 +1,4 @@
-/* Besley ExtraBold (OFL), ridotto alle sole cifre. Sta qui dentro perché il server non serve file di font. */
+/* Besley ExtraBold (OFL), reduced to digits only. Embedded here because the server does not serve font files. */
 @font-face {
   font-family: Cifre;
   font-weight: 800;
@@ -44,7 +44,7 @@ strong, dd, input { font-variant-numeric: tabular-nums; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Ogni schermata del telefono sta nell'altezza visibile: il resto si apre nei pannelli. */
+/* Every phone screen fits the visible height: everything else opens in sheets. */
 main {
   display: flex;
   flex-direction: column;
@@ -57,7 +57,7 @@ main {
 }
 main > * { min-width: 0; }
 
-/* Comandi */
+/* Controls */
 .btn {
   min-height: 48px;
   padding: .5rem 1rem;
@@ -107,13 +107,13 @@ input, select {
 .claim { border: 2px solid var(--focus); }
 form { display: grid; gap: .7rem; }
 
-/* Ingresso */
+/* Home */
 .home { justify-content: center; }
 .home .logo { display: flex; align-items: end; gap: .5rem; }
 .logo .pile { width: 3.25rem; }
 .lead { color: var(--muted); }
 
-/* Fiches */
+/* Chips */
 .pile { display: block; overflow: visible; }
 .disc .edge, .disc .face { fill: var(--c); }
 .disc .edge { stroke: rgb(0 0 0 / .45); stroke-width: .8; }
@@ -130,7 +130,7 @@ form { display: grid; gap: .7rem; }
 .piles { display: flex; align-items: end; gap: .3rem; }
 .piles .pile { width: 2.5rem; }
 
-/* Tavolo sul telefono */
+/* Table on the phone */
 .bar { display: flex; gap: .4rem; }
 .table > .bar .btn { flex: 1 1 auto; min-height: 44px; padding: .25rem .4rem; background: var(--card); font-size: .925rem; }
 .personal { flex: 1; display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
@@ -161,7 +161,7 @@ form { display: grid; gap: .7rem; }
 .tray button:disabled { opacity: .35; cursor: default; }
 @media (hover: hover) { .tray button:enabled:hover .pile { transform: translateY(-3px); } }
 
-/* Comandi: sempre visibili in basso */
+/* Controls: always visible at the bottom */
 .dock { position: sticky; bottom: max(.5rem, env(safe-area-inset-bottom)); z-index: 1; display: grid; gap: .55rem; padding: .7rem; margin-inline: -.5rem; border-radius: 16px; background: var(--card); box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
 .dock > .btn { min-height: 44px; }
 .dock > .btn.primary { min-height: 56px; }
@@ -197,7 +197,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .winners label:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--dark); }
 .winners input { width: 20px; min-height: 20px; }
 
-/* Pannelli */
+/* Sheets */
 .sheet { width: 100%; max-width: 34rem; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; animation: sale .24s var(--ease); }
 .sheet::backdrop { background: rgb(10 10 12 / .6); }
 .sheet-body { display: grid; gap: 1.1rem; padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); }
@@ -223,7 +223,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .log li { padding: .25rem 0; }
 .log time { margin-right: .35rem; color: var(--muted); }
 
-/* Quadro generale: ovale fino a 9 giocatori, poi griglia. Tutto si misura in --u, che segue lo spazio disponibile. */
+/* Overview: an oval for up to 9 players, then a grid. Everything is sized in --u, which follows the available space. */
 .board { container-type: size; min-height: 30rem; }
 .table > .board { display: none; }
 .felt { --u: min(1cqw, 1.7cqh); position: relative; height: 100%; font-size: max(.875rem, calc(1.5 * var(--u))); }
@@ -262,7 +262,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
 
 .many { --u: min(.72cqw, 1.2cqh); }
 
-/* Schermo grande */
+/* Big screen */
 .screen { max-width: none; height: 100dvh; padding-inline: 1.5rem; }
 .screen .bar { align-items: center; }
 .screen h1 { flex: 1; min-width: 0; font-size: 1.25rem; }
@@ -277,7 +277,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .flight { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .flight span { position: absolute; top: 0; left: 0; width: 2.5rem; visibility: hidden; }
 
-/* Lo schermo del tavolo aperto da un telefono: un elenco leggibile al posto dell'ovale. */
+/* The big screen opened on a phone: a readable list instead of the oval. */
 @media (max-width: 699px) {
   .screen { height: auto; padding-inline: 1rem; }
   .screen .bar { flex-wrap: wrap; }
@@ -309,7 +309,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
   .table .personal { grid-column: 2; }
 }
 
-/* Telefoni bassi (iPhone SE con le barre di Safari): stessi comandi, tutto più compatto. */
+/* Short phones (iPhone SE with Safari's bars): same controls, everything more compact. */
 @media (max-width: 699px) and (max-height: 620px) {
   main, .personal { gap: .4rem; }
   .pot { min-height: 2.75rem; }
@@ -327,7 +327,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
   .home form { gap: .5rem; padding-block: .75rem; }
 }
 
-/* Telefono in orizzontale: la barra dei comandi coprirebbe tutto. */
+/* Phone in landscape: the control bar would cover everything. */
 @media (max-height: 500px) { .dock { position: static; } }
 
 @media (prefers-reduced-motion: reduce) {

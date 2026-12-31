@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('fiches: le pile più il resto fanno sempre l\'importo', async () => {
+test('chips: stacks plus remainder always add up to the amount', async () => {
   const { chipColor, chipValues, toChips } = await import('../client/src/format.js');
   for (const [startChips, sb] of [[1000, 5], [200, 1], [10000, 50], [1_000_000, 5000], [1, 1], [1000, 5000]]) {
     const values = chipValues({ startChips, sb });

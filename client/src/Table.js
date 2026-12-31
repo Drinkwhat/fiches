@@ -7,8 +7,8 @@ import Bank, { PokerAward } from './Bank';
 import { Flight, MixedPile, Piles, Tray } from './Fiches';
 import Sheet from './Sheet';
 
-// Telefono: solo la propria situazione, tutta in una schermata; il resto si apre in un pannello.
-// Da computer si aggiunge il quadro generale (via CSS).
+// Phone: only the player's own situation, all on one screen; everything else opens in a sheet.
+// On a computer the overview is added (via CSS).
 export default function Table({ code, token, onExit }) {
   const { table, show, refresh, offline, gone } = useTable(code, token);
   const [error, setError] = useState('');
@@ -120,14 +120,14 @@ function BetControls(props) {
   return <FreeControls {...props} />;
 }
 
-// Non si può più puntare: è rimasto un giocatore, o al massimo uno ha ancora fiches.
-// Le puntate pari da sole non bastano: succede a ogni giro, e il server non sa se siamo al river.
+// No more bets are possible: one player is left, or at most one still has chips.
+// Even bets alone are not enough: that happens every round, and the server does not know whether we are on the river.
 const isShowdown = ({ pots, players }) => {
   const alive = players.filter((p) => p.inHand && !p.folded);
   return !!pots && (alive.length === 1 || alive.filter((p) => p.chips > 0).length <= 1);
 };
 
-// Perché adesso non si può puntare, se non si può.
+// Why betting is not possible right now, if it is not.
 const pokerWait = (table, me) => {
   if (!table.hand) return 'In attesa che il banco inizi la mano.';
   if (!me.inHand) return 'Entri dalla prossima mano.';
@@ -137,14 +137,14 @@ const pokerWait = (table, me) => {
 };
 
 function PokerControls({ table, me, act, busy, isHost, open }) {
-  const [raise, setRaise] = useState(null); // null = nessuna scelta: si propone il minimo
-  const [closing, setClosing] = useState(null); // i piatti che il banco sta assegnando
+  const [raise, setRaise] = useState(null); // null = nothing chosen: the minimum is suggested
+  const [closing, setClosing] = useState(null); // the pots the banker is awarding
   const pots = JSON.stringify(table.pots);
   const showdown = isShowdown(table);
 
   if (isHost && table.pots && (showdown || closing === pots)) {
     const award = async (...args) => { if (await act(...args)) setClosing(null); };
-    // La chiave azzera le scelte quando i piatti cambiano.
+    // The key resets the choices when the pots change.
     return <PokerAward key={pots} table={table} act={award} busy={busy} onBack={showdown ? undefined : () => setClosing(null)} />;
   }
   const close = isHost && table.pots && <button className="btn wide" onClick={() => setClosing(pots)}>Chiudi la mano</button>;
@@ -167,12 +167,12 @@ function PokerControls({ table, me, act, busy, isHost, open }) {
   }
 
   const call = table.toCall;
-  const max = me.chips - call; // oltre a quello che serve per vedere
+  const max = me.chips - call; // on top of what is needed to call
   const min = Math.min(table.bb, max);
   const clamp = (n) => Math.max(min, Math.min(max, Math.round(n)));
   const value = raise === null ? min : Number(raise);
   const valid = Number.isInteger(value) && value >= 1 && value <= max;
-  // Come al tavolo: il rilancio "piatto" si calcola dopo aver visto.
+  // As at a real table: a pot-sized raise is calculated after calling.
   const pot = table.pot + call;
   const presets = [['Min', min], ['½ piatto', pot / 2], ['Piatto', pot], ['Max', max]];
 
@@ -186,7 +186,7 @@ function PokerControls({ table, me, act, busy, isHost, open }) {
 
   return (
     <>
-      {/* La prima fiche riparte da zero, le altre si sommano. */}
+      {/* The first chip starts from zero, the others add up. */}
       <Tray amount={me.chips} table={table} room={max - Number(raise)} onTap={max > 0 ? (n) => setRaise(String(Number(raise) + n)) : undefined} />
       <div className="dock">
         {close}
@@ -217,7 +217,7 @@ function PokerControls({ table, me, act, busy, isHost, open }) {
   );
 }
 
-// La riga dell'importo: la pila che cresce, la cifra da scrivere e Azzera.
+// The amount row: the growing stack, the editable figure and the reset button.
 function Amount({ label, note, table, pile, max, value, touched, onChange, onReset }) {
   return (
     <div className="raise">
@@ -230,7 +230,7 @@ function Amount({ label, note, table, pile, max, value, touched, onChange, onRes
   );
 }
 
-// Tombola e gioco libero: il banco assegna quando vuole, dal suo pannello.
+// Tombola and free play: the banker awards whenever they like, from their own sheet.
 const AwardButton = ({ table, isHost, open }) => isHost && table.pot > 0 && (
   <button className="btn wide" onClick={() => open('bank')}>Assegna il piatto</button>
 );

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { chipColor, chipValues, short, toChips } from './format';
 
-// Fiche vista di tre quarti: faccia ellittica e bordo con le tacche.
+// A chip in three-quarter view: elliptical face and notched edge.
 const RX = 28;
 const RY = 17;
 const EDGE = 7;
@@ -35,7 +35,7 @@ function Disc({ y, color, turn, top, label }) {
   );
 }
 
-// Una pila. `discs` sono i colori dal basso; oltre `max` non cresce più, la cifra resta scritta altrove.
+// A stack. `discs` are the colors from the bottom up; past `max` it stops growing, and the amount is written elsewhere.
 export function Pile({ discs, label, max = 10 }) {
   const shown = discs.slice(-max);
   const height = 2 * RY + EDGE * shown.length + 4;
@@ -48,7 +48,7 @@ export function Pile({ discs, label, max = 10 }) {
   );
 }
 
-// Un importo in pile, una per valore: con meno fiches possibile, o con `keep` come nel vassoio.
+// An amount as stacks, one per value: with as few chips as possible, or with `keep` as in the tray.
 export function Piles({ amount, table, keep = [] }) {
   const values = chipValues(table);
   const { counts } = toChips(amount, values, keep);
@@ -59,7 +59,7 @@ export function Piles({ amount, table, keep = [] }) {
   );
 }
 
-// Un importo in una pila sola, i tagli grandi sotto.
+// An amount in a single stack, large values at the bottom.
 export function MixedPile({ amount, table }) {
   const values = chipValues(table);
   const { counts } = toChips(amount, values, []);
@@ -68,7 +68,7 @@ export function MixedPile({ amount, table }) {
   return <Pile discs={discs} max={5} />;
 }
 
-// Le pile del giocatore. Con `onTap` ogni pila è un tasto che aggiunge il suo valore.
+// The player's stacks. With `onTap` each stack is a button that adds its value.
 export function Tray({ amount, table, room, onTap }) {
   const values = chipValues(table);
   const { counts } = toChips(amount, values);
@@ -87,8 +87,8 @@ export function Tray({ amount, table, room, onTap }) {
 
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
-// Le uniche animazioni: fiches verso il piatto quando si punta, verso chi vince.
-// Un livello a parte che non riceve tocchi, così non blocca mai una mossa.
+// The only animations: chips towards the pot on a bet, and towards the winner.
+// A separate layer that receives no taps, so it never blocks a move.
 export function Flight({ table, me, pot, mine }) {
   const layer = useRef(null);
   const last = useRef(null);
@@ -97,12 +97,12 @@ export function Flight({ table, me, pot, mine }) {
     const prev = last.current;
     last.current = { pot: table.pot, bet: me.bet, chips: me.chips };
     if (!prev || !pot.current || !mine.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (!pot.current.offsetParent) return; // da computer il piatto è nel quadro generale
+    if (!pot.current.offsetParent) return; // on a computer the pot is in the overview
     if (table.log[0]?.text.startsWith('Annullato')) return;
 
     const center = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
     const potAt = center(pot.current);
-    const others = [potAt[0], -60]; // gli altri giocatori stanno oltre il bordo alto del telefono
+    const others = [potAt[0], -60]; // the other players are beyond the top edge of the phone
     let from;
     let to;
     if (table.pot > prev.pot) [from, to] = [me.bet > prev.bet ? center(mine.current) : others, potAt];
@@ -114,7 +114,7 @@ export function Flight({ table, me, pot, mine }) {
       [{ transform: pos(from), visibility: 'visible', opacity: 1 }, { opacity: 1, offset: .8 }, { transform: pos(to), visibility: 'visible', opacity: 0 }],
       { duration: 380, delay: i * 50, easing: EASE },
     ));
-    // Conta solo la versione: il polling restituisce un oggetto nuovo anche se non è cambiato niente.
+    // Only the version matters: polling returns a new object even when nothing has changed.
   }, [table.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

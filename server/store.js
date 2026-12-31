@@ -1,4 +1,4 @@
-// Un tavolo = un item. `version` evita che due mosse simultanee si sovrascrivano.
+// One table = one item. `version` keeps two simultaneous moves from overwriting each other.
 const TTL_DAYS = 30;
 
 function memoryStore() {
@@ -17,7 +17,7 @@ function memoryStore() {
 }
 
 function dynamoStore(TableName, config = {}) {
-  // L'SDK è già incluso nel runtime Node.js di Lambda.
+  // The SDK is already included in Lambda's Node.js runtime.
   const { DynamoDB } = require('@aws-sdk/client-dynamodb');
   const db = new DynamoDB(config);
   return {

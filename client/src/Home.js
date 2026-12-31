@@ -14,13 +14,13 @@ export default function Home({ code: invited, onEnter }) {
   const [cardPrice, setCardPrice] = useState('10');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [taken, setTaken] = useState(null); // nome già presente: forse è chi ha cambiato telefono
+  const [taken, setTaken] = useState(null); // name already at the table: maybe someone who changed phones
   const [waiting, setWaiting] = useState(null);
   const last = session.last();
   const creating = view === 'create';
   const screen = view === 'screen';
 
-  // Aspetta che qualcuno al tavolo confermi il rientro.
+  // Waits for someone at the table to confirm the rejoin.
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(async () => {
@@ -29,7 +29,7 @@ export default function Home({ code: invited, onEnter }) {
         session.set(waiting.code, waiting.token);
         onEnter(waiting.code);
       } catch (e) {
-        if (e.status !== 403 && e.status !== 404) return; // ancora in attesa, o rete assente
+        if (e.status !== 403 && e.status !== 404) return; // still waiting, or no network
         setWaiting(null);
         setError('Richiesta rifiutata o scaduta.');
       }

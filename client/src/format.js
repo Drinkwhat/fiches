@@ -1,6 +1,6 @@
 export const fmt = (n) => n.toLocaleString('it-IT');
 
-// I bui del tavolo e, se aumentano, da quando.
+// The table's blinds and, if they increase, when.
 export function blinds({ sb, bb, blindsEvery, blindsAt }) {
   const now = `${fmt(sb)}/${fmt(bb)}`;
   if (!blindsEvery) return now;
@@ -22,11 +22,11 @@ export const tags = (table, p) => [
 
 const VALUES = [1, 5, 25, 100, 500, 1000];
 const COLORS = ['white', 'red', 'green', 'black', 'purple', 'yellow'];
-// Con tante fiches iniziali si aggiungono zeri, altrimenti servirebbero centinaia di gialle.
+// With large starting stacks zeros are added, otherwise hundreds of yellow chips would be needed.
 const scale = ({ startChips }) => 10 ** Math.max(0, Math.ceil(Math.log10(startChips / 20000)));
 
-// Valori delle fiches del tavolo, dal più piccolo: da 4 a 5, a partire dalla giocata minima.
-// Mai meno di 4: con i bui alti chi ha poche fiches deve comunque vederle.
+// The table's chip values, smallest first: 4 or 5 of them, starting from the minimum bet.
+// Never fewer than 4: with high blinds, players with few chips must still see them.
 export function chipValues(table) {
   const all = VALUES.map((v) => v * scale(table));
   const least = table.sb ?? table.cardPrice ?? table.startChips / 200;
@@ -36,9 +36,9 @@ export function chipValues(table) {
 
 export const chipColor = (value, table) => COLORS[VALUES.indexOf(value / scale(table))];
 
-// Quante fiches per ogni valore, come nel vassoio di un giocatore: anche i tagli piccoli.
-// `keep` = quante lasciarne di ogni taglio, dal più piccolo; con keep vuoto usa meno fiches possibile.
-// Il resto sotto il taglio minimo non ha una fiche: lo dice la cifra scritta accanto.
+// How many chips of each value, as in a player's tray: small ones included.
+// `keep` = how many to leave of each value, smallest first; an empty keep uses as few chips as possible.
+// A remainder below the smallest value has no chip: the figure written next to it covers that.
 export function toChips(amount, values, keep = [10, 6, 3, 3]) {
   const counts = values.map(() => 0);
   let rest = amount;

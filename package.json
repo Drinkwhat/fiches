@@ -2,7 +2,7 @@
   "name": "fiches",
   "version": "2.0.0",
   "private": true,
-  "description": "Conta le fiches per poker, tombola e altri giochi da tavolo",
+  "description": "Counts chips for poker, tombola and other table games",
   "scripts": {
     "build": "npm --prefix client run build",
     "start": "node server/local.js",

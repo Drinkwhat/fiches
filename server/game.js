@@ -1,12 +1,12 @@
-// Regole delle fiches: funzioni pure sullo stato di un tavolo, senza rete né database.
+// Chip rules: pure functions on a table's state, with no network or database.
 const { randomUUID } = require('node:crypto');
 
 const MAX = 1_000_000_000;
 const MAX_PLAYERS = 30;
 const MAX_LOG = 50;
 const MAX_UNDO = 10;
-const CLAIM_MS = 2 * 60 * 1000; // quanto resta valida una richiesta di rientro
-const BOARD_CARDS = 6; // il tabellone costa come 6 cartelle
+const CLAIM_MS = 2 * 60 * 1000; // how long a rejoin request stays valid
+const BOARD_CARDS = 6; // the caller's board costs as much as 6 cards
 
 function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status });
@@ -35,8 +35,8 @@ function createTable(code, { name, mode, startChips, sb, bb, blindsEvery, cardPr
   if (mode === 'poker') {
     t.sb = int(sb, 1, 'Piccolo buio');
     t.bb = int(bb, t.sb, 'Grande buio');
-    t.blindsEvery = int(blindsEvery ?? 0, 0, 'Aumento dei bui'); // minuti, 0 = mai
-    t.blindsAt = null; // il tempo parte dalla prima mano
+    t.blindsEvery = int(blindsEvery ?? 0, 0, 'Aumento dei bui'); // minutes, 0 = never
+    t.blindsAt = null; // the clock starts with the first hand
   }
   if (mode === 'tombola') t.cardPrice = int(cardPrice, 1, 'Prezzo della cartella');
   t.host = join(t, name).id;
@@ -60,7 +60,7 @@ function join(t, rawName) {
 
 const claiming = (p) => !!p.claim && Date.now() - p.claim.at < CLAIM_MS;
 
-// Rientro da un altro telefono: il nuovo token vale solo dopo la conferma di qualcuno al tavolo.
+// Rejoining from another phone: the new token is valid only once someone at the table confirms.
 function claim(t, rawName) {
   const name = String(rawName ?? '').trim().toLowerCase();
   const p = t.players.find((x) => x.name.toLowerCase() === name) || fail('Nessun giocatore con questo nome', 404);
@@ -70,24 +70,24 @@ function claim(t, rawName) {
   return p.claim.token;
 }
 
-// Decide il banco; per il posto del banco, chiunque sia seduto. Chi ha ancora il posto può sempre rispondere.
+// The banker decides; for the banker's own seat, anyone seated. Whoever still holds the seat can always answer.
 const canDecide = (t, me, p) => claiming(p) && (me === p || me.id === t.host || p.id === t.host);
 
-// Quanto manca a un giocatore per vedere. I bet sono totali di mano: a fine giro
-// sono tutti pari, quindi non serve sapere se siamo al flop, turn o river.
+// How much a player needs to call. Bets are totals for the hand: at the end of a round
+// they are all even, so there is no need to know whether we are on the flop, turn or river.
 function toCall(t, p) {
   if (!t.hand || !p.inHand || p.folded) return 0;
   const target = Math.max(t.hand.bb, ...t.players.map((x) => x.bet));
   return Math.min(p.chips, target - p.bet);
 }
 
-// La mano si può chiudere se resta un solo giocatore o se hanno visto tutti.
+// A hand can be closed if only one player is left or if everyone has called.
 function canSettle(t) {
   const list = alive(t);
   return !!t.hand && (list.length === 1 || list.every((p) => toCall(t, p) === 0));
 }
 
-// Piatto principale e secondari. Un piatto con un solo avente diritto torna a lui.
+// Main pot and side pots. A pot with only one eligible player goes back to them.
 function sidePots(t) {
   const list = alive(t);
   const total = sum(t.players, (p) => p.bet);
@@ -95,7 +95,7 @@ function sidePots(t) {
   const levels = [...new Set(list.map((p) => p.bet))].filter(Boolean).sort((a, b) => a - b);
   let prev = 0;
   return levels.map((level, i) => {
-    // Quello che un giocatore in fold ha messo oltre l'ultimo livello resta nell'ultimo piatto.
+    // Whatever a folded player put in above the last level stays in the last pot.
     const cap = i === levels.length - 1 ? Infinity : level;
     const amount = sum(t.players, (p) => Math.min(p.bet, cap) - Math.min(p.bet, prev));
     prev = level;
@@ -103,14 +103,14 @@ function sidePots(t) {
   });
 }
 
-// Divide in parti uguali; le fiches dispari vanno ai primi della lista.
+// Splits evenly; odd chips go to the first players in the list.
 function split(amount, winners) {
   const share = Math.floor(amount / winners.length);
   let odd = amount % winners.length;
   for (const p of winners) p.chips += share + (odd-- > 0 ? 1 : 0);
 }
 
-// Giocatori in ordine di posto, partendo da chi siede dopo il dealer.
+// Players in seat order, starting from the one after the dealer.
 function afterDealer(t) {
   const i = t.players.findIndex((p) => p.id === t.dealer);
   return [...t.players.slice(i + 1), ...t.players.slice(0, i + 1)];
@@ -121,7 +121,7 @@ function put(p, amount) {
   p.bet += amount;
 }
 
-// I bui salgono solo tra una mano e l'altra, e di un livello alla volta anche dopo una lunga pausa.
+// Blinds only go up between hands, and one level at a time even after a long break.
 function raiseBlinds(t) {
   if (!t.blindsEvery) return '';
   const now = Date.now();
@@ -189,7 +189,7 @@ const actions = {
     const raised = raiseBlinds(t);
     for (const p of t.players) Object.assign(p, { bet: 0, folded: false, inHand: seats.includes(p) });
     t.dealer = seats[0].id;
-    // In due il dealer mette il piccolo buio.
+    // Heads-up, the dealer posts the small blind.
     const [sb, bb] = seats.length === 2 ? seats : [seats[1], seats[2]];
     put(sb, Math.min(sb.chips, t.sb));
     put(bb, Math.min(bb.chips, t.bb));
@@ -206,7 +206,7 @@ const actions = {
       if (!list.length) fail('Scegli chi vince');
       split(amount, list);
       t.pot -= amount;
-      // Piatto vuoto = partita finita: si ricomprano le cartelle.
+      // Empty pot = game over: everyone buys new cards.
       if (t.pot === 0) for (const p of t.players) Object.assign(p, { bet: 0, cards: 0, board: false });
       return `${names(list)}: ${amount} fiches dal piatto`;
     }
@@ -220,7 +220,7 @@ const actions = {
       }
       return { amount: pot.amount, list: seats.filter((p) => chosen.includes(p.id)) };
     });
-    // Si paga solo dopo aver controllato tutti i piatti.
+    // Pay out only after checking every pot.
     for (const { amount: won, list } of payouts) split(won, list);
     for (const p of t.players) Object.assign(p, { bet: 0, inHand: false, folded: false });
     t.hand = null;
@@ -243,7 +243,7 @@ function act(t, token, input) {
   const me = auth(t, token);
   const { type } = input;
   if (HOST_ONLY.includes(type) && me.id !== t.host) fail('Può farlo solo il banco', 403);
-  // Chi assegna o annulla deve aver visto l'ultima situazione del tavolo.
+  // Whoever awards or undoes must have seen the table's latest state.
   if ((type === 'award' || type === 'undo') && input.version !== t.version) {
     fail('Il tavolo è appena cambiato: ricontrolla e riprova', 409);
   }
@@ -287,7 +287,7 @@ function auth(t, token) {
   return t.players.find((p) => p.token === token) || fail('Non fai parte di questo tavolo', 403);
 }
 
-// Quello che vede un giocatore, o lo schermo grande se manca `me`: i token non escono mai da qui.
+// What a player sees, or the big screen if `me` is missing: tokens never get out through here.
 function view(t, me) {
   return {
     code: t.code, mode: t.mode, version: t.version, startChips: t.startChips, sb: t.sb, bb: t.bb,

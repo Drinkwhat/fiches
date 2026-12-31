@@ -5,7 +5,7 @@ import { blinds, fmt, tags } from './format';
 import { Piles } from './Fiches';
 import Sheet from './Sheet';
 
-const OVAL_MAX = 9; // oltre, i posti non ci stanno attorno all'ovale e si usa una griglia
+const OVAL_MAX = 9; // beyond this, seats do not fit around the oval and a grid is used
 
 export function InviteCode({ code, size = 200 }) {
   const url = `${window.location.origin}${window.location.pathname}?t=${code}`;
@@ -32,11 +32,11 @@ export function Log({ log }) {
   );
 }
 
-// Il quadro generale: tutti i giocatori attorno al piatto.
+// The overview: all players around the pot.
 export function Board({ table }) {
   const { players } = table;
   const oval = players.length <= OVAL_MAX;
-  // Il posto sta sul bordo; le puntate un po' più verso il centro.
+  // Seats sit on the edge; bets a little closer to the center.
   const place = (i, x, y) => {
     const angle = Math.PI / 2 + (2 * Math.PI * i) / players.length;
     return { '--x': `${50 + x * Math.cos(angle)}%`, '--y': `${50 + y * Math.sin(angle)}%` };
@@ -85,10 +85,10 @@ const RULES = {
   free: () => 'Gioco libero',
 };
 
-// Prima della prima mossa conta far entrare le persone, dopo conta il tavolo.
+// Before the first move what matters is getting people in; after it, the table.
 const hasStarted = (t) => !!t.dealer || t.pot > 0 || t.players.some((p) => p.bet > 0 || p.chips !== p.received);
 
-// Schermo grande: guarda il tavolo senza occupare un posto.
+// Big screen: watches the table without taking a seat.
 export default function Screen({ code, onExit }) {
   const { table, offline, gone } = useTable(code);
   const [invite, setInvite] = useState(false);

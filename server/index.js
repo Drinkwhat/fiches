@@ -1,17 +1,17 @@
-// Handler Lambda (Function URL): API sotto /api, tutto il resto è il client compilato.
+// Lambda handler (Function URL): API under /api, everything else is the built client.
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomInt } = require('node:crypto');
 const game = require('./game');
 const { memoryStore, dynamoStore } = require('./store');
 
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza I, L, O, 0, 1
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // without I, L, O, 0, 1
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
 };
 
-// File letti una volta all'avvio: si servono solo questi, quindi nessun percorso arbitrario.
+// Files read once at startup: only these are served, so no arbitrary paths.
 const PUBLIC = path.join(__dirname, 'public');
 const files = new Map(
   !fs.existsSync(PUBLIC) ? [] : fs.readdirSync(PUBLIC, { recursive: true, withFileTypes: true })
@@ -41,7 +41,7 @@ function serveFile(url) {
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 function createHandler(store) {
-  // Legge, applica la mossa e salva; se nel frattempo il tavolo è cambiato, ricomincia.
+  // Reads, applies the move and saves; if the table changed in the meantime, starts over.
   async function update(code, fn) {
     for (let i = 0; i < 20; i++) {
       const table = await store.get(code);
@@ -77,7 +77,7 @@ function createHandler(store) {
       if (!table) throw httpError(404, 'Tavolo non trovato');
       return { table: game.view(table, game.auth(table, token)) };
     }
-    // Schermo grande: basta il codice, che permetterebbe comunque di entrare.
+    // Big screen: the code is enough, since it would let you join anyway.
     if (method === 'GET' && action === 'screen') {
       const table = await store.get(code);
       if (!table) throw httpError(404, 'Tavolo non trovato');

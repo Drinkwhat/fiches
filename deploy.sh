@@ -1,5 +1,5 @@
 #!/bin/sh
-# Uso: AWS_PROFILE=profilo BUCKET=nome-del-bucket ./deploy.sh
+# Usage: AWS_PROFILE=profile BUCKET=bucket-name ./deploy.sh
 set -eu
 cd "$(dirname "$0")"
 : "${BUCKET:?Imposta BUCKET}"

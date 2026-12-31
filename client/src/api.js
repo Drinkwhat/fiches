@@ -13,8 +13,8 @@ export const session = {
   },
 };
 
-// CloudFront firma le richieste verso la Lambda e per i POST vuole l'impronta del contenuto.
-// Su http semplice (prove in rete locale) crypto.subtle non esiste, e non serve.
+// CloudFront signs requests to the Lambda and needs a hash of the body for POSTs.
+// Over plain http (local network testing) crypto.subtle does not exist, and is not needed.
 async function sha256(text) {
   const hash = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -34,8 +34,8 @@ export async function api(path, { body, token } = {}) {
       throw new Error('Connessione assente. Controlla la rete.');
     }
     data = await res.json().catch(() => ({}));
-    // Fermate da AWS prima di arrivare all'app (gli errori dell'app hanno sempre `error`):
-    // la mossa non è stata eseguita, si può ripetere.
+    // Stopped by AWS before reaching the app (the app's own errors always have `error`):
+    // the move was not carried out, so it can be retried.
     const refused = !data.error && (res.status === 429 || res.status === 403);
     if (!refused || attempt === 5) break;
     await new Promise((r) => setTimeout(r, 150 * (attempt + 1) + Math.random() * 300));

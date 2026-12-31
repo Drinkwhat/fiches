@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Fiches - CloudFront con piano gratuito a costo fisso (da creare in us-east-1)
+Description: Fiches - CloudFront on the flat-rate free plan (create it in us-east-1)
 
 Parameters:
   OriginDomain:
     Type: String
-    Description: Dominio della Function URL, senza https:// e senza barra finale
+    Description: Function URL domain, without https:// or a trailing slash
 
 Resources:
   WebAcl:
@@ -15,7 +15,7 @@ Resources:
       DefaultAction: { Allow: {} }
       VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: fiches }
       Rules:
-        # Una casa intera ha un solo IP: 30 telefoni fanno circa 4.500 richieste in 5 minuti.
+        # A whole house shares one IP: 30 phones make about 4,500 requests in 5 minutes.
         - Name: limite-per-ip
           Priority: 0
           Action: { Block: {} }
@@ -59,7 +59,7 @@ Resources:
             ViewerProtocolPolicy: redirect-to-https
             Compress: true
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
-        # Senza questo CloudFront terrebbe gli errori per 10 secondi e li darebbe anche ad altri giocatori.
+        # Without this CloudFront would cache errors for 10 seconds and serve them to other players too.
         CustomErrorResponses:
           - { ErrorCode: 400, ErrorCachingMinTTL: 0 }
           - { ErrorCode: 403, ErrorCachingMinTTL: 0 }

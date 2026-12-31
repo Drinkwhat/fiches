@@ -1,4 +1,4 @@
-// Solo per lo sviluppo: espone l'handler Lambda su HTTP, con i tavoli in memoria.
+// Development only: exposes the Lambda handler over HTTP, with tables in memory.
 const http = require('node:http');
 const os = require('node:os');
 const { handler } = require('./index');

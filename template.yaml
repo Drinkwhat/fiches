@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Fiches - una Lambda raggiungibile solo da CloudFront (edge.yaml) e una tabella DynamoDB
+Description: Fiches - a Lambda reachable only through CloudFront (edge.yaml) and a DynamoDB table
 
 Resources:
   Table:
@@ -20,7 +20,7 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 10
-      ReservedConcurrentExecutions: 5 # tetto di 50 richieste al secondo; una serata ne usa circa 10
+      ReservedConcurrentExecutions: 5 # caps at 50 requests per second; a game night uses about 10
       Environment:
         Variables: { TABLE_NAME: !Ref Table }
       Policies:
@@ -30,7 +30,7 @@ Resources:
               Resource: !GetAtt Table.Arn
       FunctionUrlConfig: { AuthType: AWS_IAM }
 
-  # Solo le distribuzioni CloudFront di questo account possono chiamare la Lambda.
+  # Only this account's CloudFront distributions can call the Lambda.
   CloudFrontUrl:
     Type: AWS::Lambda::Permission
     Properties:
@@ -48,7 +48,7 @@ Resources:
       Principal: cloudfront.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
 
-  # Interruttore: porta a zero le esecuzioni di App. Si riaccende con `npm run riaccendi`.
+  # Breaker: sets App's concurrency to zero. Turn it back on with `npm run riaccendi`.
   Breaker:
     Type: AWS::Serverless::Function
     Properties:
@@ -73,11 +73,11 @@ Resources:
       Principal: lambda.alarms.cloudwatch.amazonaws.com
       SourceAccount: !Ref AWS::AccountId
 
-  # Attacco veloce: più di 2.000 richieste al minuto per 3 minuti (una serata ne fa circa 650).
+  # Fast attack: over 2,000 requests per minute for 3 minutes (a game night makes about 650).
   SpikeAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Spegne Fiches se le richieste al minuto sono anomale
+      AlarmDescription: Shuts Fiches down if requests per minute are abnormal
       Namespace: AWS/Lambda
       MetricName: Invocations
       Dimensions: [{ Name: FunctionName, Value: !Ref App }]
@@ -89,11 +89,11 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!GetAtt Breaker.Arn]
 
-  # Attacco lento: più di 250.000 richieste in un giorno (una serata ne fa circa 110.000).
+  # Slow attack: over 250,000 requests in a day (a game night makes about 110,000).
   DailyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Spegne Fiches se le richieste in un giorno sono anomale
+      AlarmDescription: Shuts Fiches down if requests per day are abnormal
       Namespace: AWS/Lambda
       MetricName: Invocations
       Dimensions: [{ Name: FunctionName, Value: !Ref App }]
