@@ -1,0 +1,182 @@
+const express = require('express');
+const path = require('path');
+require('dotenv').config();
+
+const app = express();
+
+// In-memory session state
+const players = {}; // { playerId: { name: string, chips: number } }
+let pot = 0; // chips placed on the table
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+const history = []; // transaction history: { type, playerId, playerName, amount, timestamp, description }
+
+// Middleware
+app.use(express.json());
+app.use(express.static(path.join(__dirname, '../client/build')));
+
+function createId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+function addToHistory(type, playerId, amount, description) {
+  history.push({
+    type,
+    playerId,
+    playerName: players[playerId] ? players[playerId].name : 'Unknown',
+    amount,
+    timestamp: new Date().toISOString(),
+    description,
+  });
+}
+
+// Health
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', players: Object.keys(players).length, pot });
+});
+
+// Session: join -> create player and assign initial chips
+app.post('/api/session/join', (req, res) => {
+  const { name } = req.body || {};
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return res.status(400).json({ error: 'Nome giocatore mancante' });
+  }
+
+  const playerId = createId();
+  const initialChips = Number(process.env.INITIAL_CHIPS || 0);
+
+  players[playerId] = { name: name.trim(), chips: Math.max(0, initialChips) };
+  
+  addToHistory('join', playerId, initialChips, `${name} si è unito con ${initialChips} fiches`);
+
+  res.json({ playerId, chips: players[playerId].chips });
+});
+
+// Chips: give chips to player (ADMIN ONLY)
+app.post('/api/chips/give', (req, res) => {
+  const { playerId, amount, token } = req.body || {};
+  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+  if (!playerId || !players[playerId]) {
+    return res.status(404).json({ error: 'Giocatore non trovato' });
+  }
+  const inc = Number(amount || 0);
+  if (!Number.isFinite(inc) || inc <= 0) {
+    return res.status(400).json({ error: 'Quantità non valida' });
+  }
+  players[playerId].chips += inc;
+  addToHistory('give', playerId, inc, `Admin ha dato ${inc} fiches a ${players[playerId].name}`);
+  res.json({ playerId, chips: players[playerId].chips });
+});
+
+// Chips: take chips from player (placing on pot)
+app.post('/api/chips/take', (req, res) => {
+  const { playerId, amount } = req.body || {};
+  if (!playerId || !players[playerId]) {
+    return res.status(404).json({ error: 'Giocatore non trovato' });
+  }
+  const dec = Number(amount || 0);
+  if (!Number.isFinite(dec) || dec <= 0) {
+    return res.status(400).json({ error: 'Quantità non valida' });
+  }
+  const current = players[playerId].chips;
+  const actualDec = Math.min(current, dec);
+  players[playerId].chips = current - actualDec;
+  pot += actualDec; // add placed chips to pot
+  addToHistory('placed', playerId, actualDec, `${players[playerId].name} ha piazzato ${actualDec} fiches`);
+  res.json({ playerId, chips: players[playerId].chips, pot });
+});
+
+// Chips: set exact chips (ADMIN ONLY)
+app.post('/api/chips/set', (req, res) => {
+  const { playerId, chips, token } = req.body || {};
+  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+  if (!playerId || !players[playerId]) {
+    return res.status(404).json({ error: 'Giocatore non trovato' });
+  }
+  const val = Number(chips);
+  if (!Number.isFinite(val) || val < 0) {
+    return res.status(400).json({ error: 'Valore chips non valido' });
+  }
+  players[playerId].chips = val;
+  res.json({ playerId, chips: players[playerId].chips });
+});
+
+// Session: list players (name + fiches count)
+app.get('/api/session/players', (req, res) => {
+  const list = Object.entries(players).map(([id, p]) => ({
+    playerId: id,
+    name: p.name,
+    chips: p.chips,
+  }));
+  res.json({ players: list });
+});
+
+// Pot status
+app.get('/api/pot', (req, res) => {
+  res.json({ pot });
+});
+
+// Admin: return chips from pot to player
+app.post('/api/admin/return', (req, res) => {
+  const { playerId, amount, token } = req.body || {};
+  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+  if (!playerId || !players[playerId]) {
+    return res.status(404).json({ error: 'Giocatore non trovato' });
+  }
+  const val = Number(amount || 0);
+  if (!Number.isFinite(val) || val <= 0) {
+    return res.status(400).json({ error: 'Quantità non valida' });
+  }
+  const actual = Math.min(pot, val);
+  pot -= actual;
+  players[playerId].chips += actual;
+  addToHistory('returned', playerId, actual, `Admin ha restituito ${actual} fiches a ${players[playerId].name}`);
+  res.json({ playerId, chips: players[playerId].chips, pot });
+});
+
+// Admin: reset pot
+app.post('/api/admin/pot/reset', (req, res) => {
+  const { token } = req.body || {};
+  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+  pot = 0;
+  addToHistory('reset', '', 0, 'Admin ha resettato il piatto');
+  res.json({ pot });
+});
+
+// Get history
+app.get('/api/history', (req, res) => {
+  res.json({ history });
+});
+
+// Session: leave -> remove player
+app.post('/api/session/leave', (req, res) => {
+  const { playerId } = req.body || {};
+  if (playerId && players[playerId]) {
+    delete players[playerId];
+    return res.json({ status: 'ok' });
+  }
+  res.status(404).json({ error: 'Giocatore non trovato' });
+});
+
+// Admin: reset session (in-memory)
+app.post('/api/session/reset', (req, res) => {
+  Object.keys(players).forEach((k) => delete players[k]);
+  res.json({ status: 'reset' });
+});
+
+// Serve React app
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, '../client/build/index.html'));
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`🎟️  Server Fiches in ascolto su porta ${PORT}`);
+});
