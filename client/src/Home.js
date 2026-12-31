@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api, session } from './api';
+import { Pile } from './Fiches';
+
+const GAMES = [
+  ['poker', 'Poker', "Texas Hold'em, con bui e piatti secondari."],
+  ['tombola', 'Tombola', 'Si comprano cartelle e tabellone.'],
+  ['free', 'Libero', 'Sette e mezzo, mercante in fiera e altri.'],
+];
 
 export default function Home({ code: invited, onEnter }) {
   const [view, setView] = useState('join');
@@ -78,6 +85,11 @@ export default function Home({ code: invited, onEnter }) {
 
   return (
     <main className="home">
+      <div className="logo" aria-hidden="true">
+        <Pile discs={['green', 'green', 'green', 'green', 'green']} />
+        <Pile discs={['red', 'red', 'red', 'red', 'red', 'red', 'red', 'red']} />
+        <Pile discs={['black', 'black', 'black']} />
+      </div>
       <h1>Fiches</h1>
       <p className="lead">Le carte sul tavolo, le fiches sul telefono.</p>
 
@@ -86,7 +98,7 @@ export default function Home({ code: invited, onEnter }) {
       )}
 
       <form className="panel" onSubmit={submit}>
-        <div className="tabs">
+        <div className="presets">
           {[['join', 'Entra'], ['create', 'Crea'], ['screen', 'Schermo']].map(([id, label]) => (
             <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setError(''); setTaken(null); }}>{label}</button>
           ))}
@@ -109,33 +121,37 @@ export default function Home({ code: invited, onEnter }) {
 
         {creating && (
           <>
-            <label>Gioco
-              <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="poker">Poker Texas Hold'em</option>
-                <option value="tombola">Tombola</option>
-                <option value="free">Libero (sette e mezzo, mercante in fiera...)</option>
-              </select>
-            </label>
-            <label>Fiches iniziali
-              <input name="startChips" type="number" inputMode="numeric" min={1} required defaultValue={1000} />
-            </label>
-            {mode === 'tombola' && (
-              <label>Prezzo di una cartella
-                <input name="cardPrice" type="number" inputMode="numeric" min={1} required value={cardPrice}
-                  onChange={(e) => setCardPrice(e.target.value)} />
-                <small className="hint">Il tabellone costa come 6 cartelle: {(Number(cardPrice) || 0) * 6} fiches.</small>
-              </label>
-            )}
-            {mode === 'poker' && (
-              <div className="row">
-                <label>Piccolo buio
-                  <input name="sb" type="number" inputMode="numeric" min={1} required defaultValue={5} />
-                </label>
-                <label>Grande buio
-                  <input name="bb" type="number" inputMode="numeric" min={1} required defaultValue={10} />
-                </label>
+            <div className="field">
+              <span id="gioco">Gioco</span>
+              <div className="presets" role="group" aria-labelledby="gioco">
+                {GAMES.map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
+                ))}
               </div>
-            )}
+              <small className="hint">{GAMES.find(([id]) => id === mode)[2]}</small>
+            </div>
+            <div className="row numbers">
+              <label>Fiches iniziali
+                <input name="startChips" type="number" inputMode="numeric" min={1} required defaultValue={1000} />
+              </label>
+              {mode === 'tombola' && (
+                <label>Una cartella
+                  <input name="cardPrice" type="number" inputMode="numeric" min={1} required value={cardPrice}
+                    onChange={(e) => setCardPrice(e.target.value)} />
+                </label>
+              )}
+              {mode === 'poker' && (
+                <>
+                  <label>Piccolo buio
+                    <input name="sb" type="number" inputMode="numeric" min={1} required defaultValue={5} />
+                  </label>
+                  <label>Grande buio
+                    <input name="bb" type="number" inputMode="numeric" min={1} required defaultValue={10} />
+                  </label>
+                </>
+              )}
+            </div>
+            {mode === 'tombola' && <small className="hint">Il tabellone costa come 6 cartelle: {(Number(cardPrice) || 0) * 6} fiches.</small>}
           </>
         )}
 

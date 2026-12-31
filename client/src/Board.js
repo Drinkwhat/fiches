@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import useTable from './useTable';
 import { fmt, tags } from './format';
+import { Piles } from './Fiches';
+import Sheet from './Sheet';
 
 const OVAL_MAX = 9; // oltre, i posti non ci stanno attorno all'ovale e si usa una griglia
 
@@ -11,7 +13,8 @@ export function InviteCode({ code, size = 200 }) {
   return (
     <div className="invite-body">
       <QRCodeSVG value={url} size={size} marginSize={2} title={`QR del tavolo ${code}`} />
-      <p>Inquadra il QR oppure scrivi il codice <b>{code}</b>.</p>
+      <p>Inquadra il QR oppure scrivi il codice</p>
+      <strong className="code">{code}</strong>
       {navigator.share && <button className="btn wide" onClick={share}>Condividi il link</button>}
     </div>
   );
@@ -32,14 +35,17 @@ export function Log({ log }) {
 // Il quadro generale: tutti i giocatori attorno al piatto.
 export function Board({ table }) {
   const { players } = table;
-  const place = (i) => {
+  const oval = players.length <= OVAL_MAX;
+  // Il posto sta sul bordo; le puntate un po' più verso il centro.
+  const place = (i, x, y) => {
     const angle = Math.PI / 2 + (2 * Math.PI * i) / players.length;
-    return { '--x': `${50 + 43 * Math.cos(angle)}%`, '--y': `${50 + 42 * Math.sin(angle)}%` };
+    return { '--x': `${50 + x * Math.cos(angle)}%`, '--y': `${50 + y * Math.sin(angle)}%` };
   };
   return (
     <section className="board" aria-label="Tavolo">
-      <div className={players.length <= OVAL_MAX ? 'felt oval' : 'felt'}>
+      <div className={oval ? 'felt oval' : players.length > 18 ? 'felt many' : 'felt'}>
         <div className="center">
+          <Piles amount={table.pot} table={table} />
           <span>Piatto</span>
           <strong>{fmt(table.pot)}</strong>
           {table.pots?.length > 1 && (
@@ -49,12 +55,21 @@ export function Board({ table }) {
         </div>
         <ul>
           {players.map((p, i) => (
-            <li key={p.id} style={place(i)} className={p.folded || p.away ? 'seat out' : 'seat'}>
-              {p.id === table.dealer && <abbr title="Dealer">D</abbr>}
-              <b>{p.name}</b>
-              <strong>{fmt(p.chips)}</strong>
-              {p.bet > 0 && <span className="bet">{table.mode === 'tombola' ? 'spese' : 'puntate'} {fmt(p.bet)}</span>}
-              <small>{tags(table, p).filter((t) => t !== 'Dealer').join(' · ')}</small>
+            <li key={p.id} className={p.folded || p.away ? 'out' : undefined}>
+              <div className="seat" style={place(i, 42, 40)}>
+                {oval && <Piles amount={p.chips} table={table} keep={[4, 3, 2, 2]} />}
+                <div className="plate">
+                  <b>{p.name}{p.id === table.dealer && <abbr title="Dealer">D</abbr>}</b>
+                  <strong className={p.chips >= 1000000 ? 'long' : undefined}>{fmt(p.chips)}</strong>
+                  <small>{tags(table, p).filter((t) => t !== 'Dealer').join(' · ')}</small>
+                </div>
+              </div>
+              {p.bet > 0 && (
+                <div className="bet" style={place(i, 25, 21)}>
+                  {oval && <Piles amount={p.bet} table={table} />}
+                  <span>{table.mode === 'tombola' ? 'spese' : 'puntate'} <b>{fmt(p.bet)}</b></span>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -69,9 +84,13 @@ const RULES = {
   free: () => 'Gioco libero',
 };
 
+// Prima della prima mossa conta far entrare le persone, dopo conta il tavolo.
+const hasStarted = (t) => !!t.dealer || t.pot > 0 || t.players.some((p) => p.bet > 0 || p.chips !== p.received);
+
 // Schermo grande: guarda il tavolo senza occupare un posto.
 export default function Screen({ code, onExit }) {
   const { table, offline, gone } = useTable(code);
+  const [invite, setInvite] = useState(false);
   if (!table) {
     return (
       <main className="home">
@@ -80,25 +99,30 @@ export default function Screen({ code, onExit }) {
       </main>
     );
   }
+  const started = hasStarted(table);
   return (
     <main className="screen">
       <header className="bar">
         <h1>{RULES[table.mode](table)}</h1>
-        <div>
-          {document.fullscreenEnabled && (
-            <button className="btn quiet" onClick={() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()}>
-              Schermo intero
-            </button>
-          )}
-          <button className="btn quiet" onClick={onExit}>Esci</button>
-        </div>
+        {started && <button className="btn" onClick={() => setInvite(true)}>Codice <b>{code}</b></button>}
+        {document.fullscreenEnabled && (
+          <button className="btn" onClick={() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()}>
+            Schermo intero
+          </button>
+        )}
+        <button className="btn" onClick={onExit}>Esci</button>
       </header>
       {(offline || gone) && <p className="error" role="alert">{offline || gone}</p>}
-      <Board table={table} />
-      <aside>
-        <InviteCode code={code} size={180} />
-        <section className="panel"><h2>Ultime mosse</h2><Log log={table.log} /></section>
-      </aside>
+      {started ? <Board table={table} /> : (
+        <section className="lobby">
+          <InviteCode code={code} size={360} />
+          <div>
+            <h2>Al tavolo ({table.players.length})</h2>
+            <ul>{table.players.map((p) => <li key={p.id}>{p.name}</li>)}</ul>
+          </div>
+        </section>
+      )}
+      {invite && <Sheet title="Invita" onClose={() => setInvite(false)}><InviteCode code={code} size={320} /></Sheet>}
     </main>
   );
 }

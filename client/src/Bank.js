@@ -1,23 +1,16 @@
 import React, { useState } from 'react';
 import { fmt } from './format';
 
+// Pannello del banco: quello che serve ogni tanto. Nuova mano e Chi vince? stanno tra i comandi del tavolo.
 export default function Bank({ table, act, busy }) {
   return (
-    <section className="panel bank">
-      <h2>Banco</h2>
+    <>
       {table.mode !== 'poker' && <FreeAward table={table} act={act} busy={busy} />}
-      {table.mode === 'poker' && !table.hand && (
-        <button className="btn primary wide" disabled={busy} onClick={() => act('hand')}>Nuova mano</button>
-      )}
-      {/* La chiave azzera le scelte quando i piatti cambiano. */}
-      {table.hand && <PokerAward key={JSON.stringify(table.pots)} table={table} act={act} busy={busy} />}
       <Give table={table} act={act} busy={busy} />
       {table.undo && (
-        <button className="btn wide undo" disabled={busy} onClick={() => act('undo')}>
-          Annulla: {table.undo}
-        </button>
+        <button className="btn wide" disabled={busy} onClick={() => act('undo')}>Annulla: {table.undo}</button>
       )}
-    </section>
+    </>
   );
 }
 
@@ -34,30 +27,35 @@ function Winners({ players, value, onChange }) {
   );
 }
 
-function PokerAward({ table, act, busy }) {
+// `onBack` manca quando non si può più puntare: resta solo da dire chi vince.
+export function PokerAward({ table, act, busy, onBack }) {
   const [winners, setWinners] = useState({});
   const { pots, players } = table;
-  if (!pots) return <p className="hint">La mano si chiude quando tutti hanno visto o fatto fold.</p>;
-
   const name = (id) => players.find((p) => p.id === id).name;
   const ready = pots.every((pot, i) => pot.eligible.length === 1 || winners[i]?.length);
+  const contested = pots.some((pot) => pot.eligible.length > 1);
   return (
-    <div className="award">
-      <h3>Chi vince?</h3>
-      {pots.map((pot, i) => (
-        <fieldset key={i}>
-          <legend>{i === 0 ? 'Piatto principale' : `Piatto secondario ${i}`}: {fmt(pot.amount)}</legend>
-          {pot.eligible.length === 1
-            ? <p className="hint">Va a {name(pot.eligible[0])}</p>
-            : <Winners players={players.filter((p) => pot.eligible.includes(p.id))}
-                value={winners[i] || []} onChange={(v) => setWinners({ ...winners, [i]: v })} />}
-        </fieldset>
-      ))}
-      <p className="hint">In caso di parità scegli più nomi: il piatto si divide.</p>
-      <button className="btn primary wide" disabled={busy || !ready}
-        onClick={() => act('award', { winners: pots.map((_, i) => winners[i] || []) })}>
-        Assegna e chiudi la mano
-      </button>
+    <div className="dock">
+      <div className="award">
+        <h2>{contested ? 'Chi vince?' : 'Fine della mano'}</h2>
+        {pots.map((pot, i) => (
+          <fieldset key={i}>
+            <legend>{i === 0 ? 'Piatto principale' : `Piatto secondario ${i}`}: {fmt(pot.amount)}</legend>
+            {pot.eligible.length === 1
+              ? <p>Va a <b>{name(pot.eligible[0])}</b></p>
+              : <Winners players={players.filter((p) => pot.eligible.includes(p.id))}
+                  value={winners[i] || []} onChange={(v) => setWinners({ ...winners, [i]: v })} />}
+          </fieldset>
+        ))}
+        {contested && <p className="hint">Parità? Scegli più nomi: si divide.</p>}
+      </div>
+      <div className="actions">
+        {onBack && <button className="btn" onClick={onBack}>Torna alle puntate</button>}
+        <button className="btn primary" disabled={busy || !ready}
+          onClick={() => act('award', { winners: pots.map((_, i) => winners[i] || []) })}>
+          Assegna e chiudi
+        </button>
+      </div>
     </div>
   );
 }
@@ -75,8 +73,8 @@ function FreeAward({ table, act, busy }) {
     }
   };
   return (
-    <form className="award" onSubmit={submit}>
-      <h3>Assegna dal piatto</h3>
+    <form onSubmit={submit}>
+      <h3>Assegna dal piatto ({fmt(table.pot)})</h3>
       <Winners players={table.players} value={winners} onChange={setWinners} />
       <div className="row">
         <input aria-label="Fiches da assegnare" placeholder="Fiches" type="number" inputMode="numeric" min={1} max={table.pot}
@@ -98,19 +96,17 @@ function Give({ table, act, busy }) {
     if (await act('give', { id, amount: Number(amount) })) setId('');
   };
   return (
-    <details>
-      <summary>Ricarica un giocatore</summary>
-      <form onSubmit={submit}>
-        <select aria-label="Giocatore" required value={id} onChange={(e) => setId(e.target.value)}>
-          <option value="">Scegli il giocatore</option>
-          {table.players.map((p) => <option key={p.id} value={p.id}>{p.name} ({fmt(p.chips)})</option>)}
-        </select>
-        <div className="row">
-          <input aria-label="Fiches da dare" type="number" inputMode="numeric" min={1} required value={amount}
-            onChange={(e) => setAmount(e.target.value)} />
-          <button className="btn" disabled={busy}>Ricarica</button>
-        </div>
-      </form>
-    </details>
+    <form onSubmit={submit}>
+      <h3>Ricarica un giocatore</h3>
+      <select aria-label="Giocatore" required value={id} onChange={(e) => setId(e.target.value)}>
+        <option value="">Scegli il giocatore</option>
+        {table.players.map((p) => <option key={p.id} value={p.id}>{p.name} ({fmt(p.chips)})</option>)}
+      </select>
+      <div className="row">
+        <input aria-label="Fiches da dare" type="number" inputMode="numeric" min={1} required value={amount}
+          onChange={(e) => setAmount(e.target.value)} />
+        <button className="btn" disabled={busy}>Ricarica</button>
+      </div>
+    </form>
   );
 }

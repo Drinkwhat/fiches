@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { api, session } from './api';
 import { fmt, tags } from './format';
 import useTable from './useTable';
 import { Board, InviteCode, Log } from './Board';
-import Bank from './Bank';
+import Bank, { PokerAward } from './Bank';
+import { Flight, MixedPile, Piles, Tray } from './Fiches';
+import Sheet from './Sheet';
 
-// Telefono: solo la propria situazione. Da computer si aggiunge il quadro generale (via CSS).
+// Telefono: solo la propria situazione, tutta in una schermata; il resto si apre in un pannello.
+// Da computer si aggiunge il quadro generale (via CSS).
 export default function Table({ code, token, onExit }) {
   const { table, show, refresh, offline, gone } = useTable(code, token);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(null);
+  const pot = useRef(null);
+  const mine = useRef(null);
 
   const act = async (type, input) => {
     setBusy(true);
@@ -42,14 +48,22 @@ export default function Table({ code, token, onExit }) {
 
   const balance = me.chips + me.bet - me.received;
 
+  const sheets = {
+    players: ['Giocatori', <><Players table={table} act={act} busy={busy} isHost={isHost} /><h3>Ultime mosse</h3><Log log={table.log} /></>],
+    bank: ['Banco', <Bank table={table} act={act} busy={busy} />],
+    invite: ['Invita', <InviteCode code={code} />],
+  };
+  const open = (id) => { setError(''); setSheet(id); };
+  const alert = error && <p className="error" role="alert">{error}</p>;
+
   return (
     <main className="table">
+      <h1 className="sr-only">Tavolo {code}</h1>
       <header className="bar">
-        <button className="btn quiet" onClick={onExit}>Esci</button>
-        <details className="invite">
-          <summary className="btn quiet">Invita: <b>{code}</b></summary>
-          <InviteCode code={code} />
-        </details>
+        <button className="btn" onClick={onExit}>Esci</button>
+        <button className="btn" onClick={() => open('players')}>Giocatori</button>
+        {isHost && <button className="btn" onClick={() => open('bank')}>Banco</button>}
+        <button className="btn" onClick={() => open('invite')}>Invita</button>
       </header>
 
       <Board table={table} />
@@ -71,35 +85,28 @@ export default function Table({ code, token, onExit }) {
         })}
 
         <section className="pot" aria-label="Piatto">
+          <span ref={pot} className="pot-chips"><Piles amount={table.pot} table={table} /></span>
           <span>Piatto</span>
           <strong>{fmt(table.pot)}</strong>
         </section>
 
-        <section className="mine panel">
+        <section className="mine" aria-label="Le tue fiches">
           <div className="mine-head">
             <span>{me.name}<small>{tags(table, me).join(' · ')}</small></span>
-            <strong>{fmt(me.chips)}</strong>
+            <strong ref={mine} className={me.chips >= 100000 ? 'long' : undefined}>{fmt(me.chips)}</strong>
           </div>
           <dl className="facts">
             <div><dt>{table.mode === 'tombola' ? 'Spese ora' : 'Puntate ora'}</dt><dd>{fmt(me.bet)}</dd></div>
             <div><dt>Ricevute</dt><dd>{fmt(me.received)}</dd></div>
             <div><dt>Bilancio</dt><dd>{balance > 0 && '+'}{fmt(balance)}</dd></div>
           </dl>
-          {error && <p className="error" role="alert">{error}</p>}
-          <BetControls table={table} me={me} act={act} busy={busy} />
+          {!sheet && alert}
+          <BetControls table={table} me={me} act={act} busy={busy} isHost={isHost} open={open} />
         </section>
-
-        {isHost && <Bank table={table} act={act} busy={busy} />}
-
-        <details className="panel">
-          <summary>Giocatori ({table.players.length})</summary>
-          <Players table={table} act={act} busy={busy} isHost={isHost} />
-        </details>
-        <details className="panel">
-          <summary>Ultime mosse</summary>
-          <Log log={table.log} />
-        </details>
+        <Flight table={table} me={me} pot={pot} mine={mine} />
       </div>
+
+      {sheet && <Sheet key={sheet} title={sheets[sheet][0]} onClose={() => setSheet(null)}>{alert}{sheets[sheet][1]}</Sheet>}
     </main>
   );
 }
@@ -112,19 +119,57 @@ function BetControls(props) {
   return <FreeControls {...props} />;
 }
 
-function PokerControls({ table, me, act, busy }) {
-  const [raise, setRaise] = useState('');
+// Non si può più puntare: è rimasto un giocatore, o al massimo uno ha ancora fiches.
+// Le puntate pari da sole non bastano: succede a ogni giro, e il server non sa se siamo al river.
+const isShowdown = ({ pots, players }) => {
+  const alive = players.filter((p) => p.inHand && !p.folded);
+  return !!pots && (alive.length === 1 || alive.filter((p) => p.chips > 0).length <= 1);
+};
 
-  if (!table.hand) return <p className="hint">In attesa che il banco inizi la mano.</p>;
-  if (!me.inHand) return <p className="hint">Entri dalla prossima mano.</p>;
-  if (me.folded) return <p className="hint">Hai lasciato questa mano.</p>;
-  if (!me.chips) return <p className="hint">Sei all-in.</p>;
+// Perché adesso non si può puntare, se non si può.
+const pokerWait = (table, me) => {
+  if (!table.hand) return 'In attesa che il banco inizi la mano.';
+  if (!me.inHand) return 'Entri dalla prossima mano.';
+  if (isShowdown(table)) return 'Il banco sta assegnando il piatto.';
+  if (me.folded) return 'Hai lasciato questa mano.';
+  return me.chips ? '' : 'Sei all-in.';
+};
+
+function PokerControls({ table, me, act, busy, isHost, open }) {
+  const [raise, setRaise] = useState(null); // null = nessuna scelta: si propone il minimo
+  const [closing, setClosing] = useState(null); // i piatti che il banco sta assegnando
+  const pots = JSON.stringify(table.pots);
+  const showdown = isShowdown(table);
+
+  if (isHost && table.pots && (showdown || closing === pots)) {
+    const award = async (...args) => { if (await act(...args)) setClosing(null); };
+    // La chiave azzera le scelte quando i piatti cambiano.
+    return <PokerAward key={pots} table={table} act={award} busy={busy} onBack={showdown ? undefined : () => setClosing(null)} />;
+  }
+  const close = isHost && table.pots && <button className="btn wide" onClick={() => setClosing(pots)}>Chiudi la mano</button>;
+
+  const wait = pokerWait(table, me);
+  if (wait) {
+    return (
+      <>
+        <Tray amount={me.chips} table={table} />
+        <div className="dock">
+          {isHost && !table.hand ? (
+            table.players.length > 1
+              ? <button className="btn primary wide" disabled={busy} onClick={() => act('hand')}>Nuova mano</button>
+              : <button className="btn primary wide" onClick={() => open('invite')}>Invita i giocatori</button>
+          ) : <p className="wait" role="status">{wait}</p>}
+          {close}
+        </div>
+      </>
+    );
+  }
 
   const call = table.toCall;
   const max = me.chips - call; // oltre a quello che serve per vedere
   const min = Math.min(table.bb, max);
   const clamp = (n) => Math.max(min, Math.min(max, Math.round(n)));
-  const value = raise === '' ? min : Number(raise);
+  const value = raise === null ? min : Number(raise);
   const valid = Number.isInteger(value) && value >= 1 && value <= max;
   // Come al tavolo: il rilancio "piatto" si calcola dopo aver visto.
   const pot = table.pot + call;
@@ -132,110 +177,123 @@ function PokerControls({ table, me, act, busy }) {
 
   const bet = async (n) => {
     if (n === me.chips && !window.confirm(`All-in: metti tutte le tue ${fmt(n)} fiches?`)) return;
-    if (await act('bet', { amount: n })) setRaise('');
+    if (await act('bet', { amount: n })) setRaise(null);
   };
   const fold = () => {
     if (call > 0 || window.confirm('Non devi mettere niente per restare in gioco. Vuoi lasciare la mano lo stesso?')) act('fold');
   };
 
   return (
-    <div className="controls">
-      {max > 0 && (
-        <>
-          <div className="chips">
-            {presets.map(([label, n]) => (
-              <button key={label} type="button" className="chip" aria-pressed={value === clamp(n)} onClick={() => setRaise(String(clamp(n)))}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="stepper">
-            <button className="btn" aria-label="Diminuisci il rilancio" onClick={() => setRaise(String(clamp(value - table.bb)))}>−</button>
-            <input aria-label={call ? 'Rilancio di' : 'Puntata'} type="number" inputMode="numeric" min={1} max={max}
-              value={raise === '' ? min : raise} onChange={(e) => setRaise(e.target.value)} />
-            <button className="btn" aria-label="Aumenta il rilancio" onClick={() => setRaise(String(clamp(value + table.bb)))}>+</button>
-          </div>
-          <input type="range" aria-label="Regola il rilancio" min={min} max={max} value={clamp(value || min)}
-            onChange={(e) => setRaise(e.target.value)} />
-        </>
-      )}
-      <div className="actions">
-        <button className="btn fold" disabled={busy} onClick={fold}>Fold</button>
-        {call > 0
-          ? <button className="btn primary" disabled={busy} onClick={() => bet(call)}>Vedo <b>{fmt(call)}</b></button>
-          : <span className="check">Check <small>niente da mettere</small></span>}
+    <>
+      {/* La prima fiche riparte da zero, le altre si sommano. */}
+      <Tray amount={me.chips} table={table} room={max - Number(raise)} onTap={max > 0 ? (n) => setRaise(String(Number(raise) + n)) : undefined} />
+      <div className="dock">
+        {close}
         {max > 0 && (
-          <button className="btn raise" disabled={busy || !valid} onClick={() => bet(call + value)}>
-            {value === max ? 'All-in' : call > 0 ? 'Rilancio' : 'Punto'} <b>{value === max ? fmt(me.chips) : `${call > 0 ? '+' : ''}${fmt(value || 0)}`}</b>
-          </button>
+          <>
+            <Amount label={call > 0 ? 'Rilancio' : 'Puntata'} note={valid ? `in tutto ${fmt(call + value)}` : `massimo ${fmt(max)}`}
+              table={table} pile={valid ? value : 0} max={max} value={raise ?? min} touched={raise !== null} onChange={setRaise} onReset={() => setRaise(null)} />
+            <div className="presets">
+              {presets.map(([label, n]) => (
+                <button key={label} type="button" aria-pressed={value === clamp(n)} onClick={() => setRaise(String(clamp(n)))}>{label}</button>
+              ))}
+            </div>
+          </>
         )}
+        <div className="actions">
+          <button className="btn fold" disabled={busy} onClick={fold}>Fold</button>
+          {call > 0
+            ? <button className="btn primary" disabled={busy} onClick={() => bet(call)}>Vedo <b>{fmt(call)}</b></button>
+            : <span className="check">Check <small>niente da mettere</small></span>}
+          {max > 0 && (
+            <button className="btn raise-btn" disabled={busy || !valid} onClick={() => bet(call + value)}>
+              {value === max ? 'All-in' : call > 0 ? 'Rilancio' : 'Punto'} <b>{value === max ? fmt(me.chips) : `${call > 0 ? '+' : ''}${fmt(value || 0)}`}</b>
+            </button>
+          )}
+        </div>
       </div>
-      {call > 0 && max > 0 && valid && (
-        <p className="hint">Rilanciando metti in tutto {fmt(call + value)}: {fmt(call)} per vedere e {fmt(value)} in più.</p>
-      )}
+    </>
+  );
+}
+
+// La riga dell'importo: la pila che cresce, la cifra da scrivere e Azzera.
+function Amount({ label, note, table, pile, max, value, touched, onChange, onReset }) {
+  return (
+    <div className="raise">
+      <span key={pile} className="raise-pile">{pile > 0 && <MixedPile amount={pile} table={table} />}</span>
+      <p role="status">{label}<small>{note}</small></p>
+      <input className={Number(value) >= 10000 ? 'long' : undefined} aria-label={label} type="number" inputMode="numeric" min={1} max={max}
+        placeholder="0" value={value} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="btn" disabled={!touched} onClick={onReset}>Azzera</button>
     </div>
   );
 }
 
-function TombolaControls({ table, me, act, busy }) {
+// Tombola e gioco libero: il banco assegna quando vuole, dal suo pannello.
+const AwardButton = ({ table, isHost, open }) => isHost && table.pot > 0 && (
+  <button className="btn wide" onClick={() => open('bank')}>Assegna il piatto</button>
+);
+
+function TombolaControls({ table, me, act, busy, isHost, open }) {
   const [cards, setCards] = useState(1);
   const { cardPrice, boardPrice } = table;
   const owner = table.players.find((p) => p.board);
   const cost = cards * cardPrice;
 
   return (
-    <div className="controls">
-      <p className="hint">Hai {me.cards} {me.cards === 1 ? 'cartella' : 'cartelle'}{me.board && ' e il tabellone'}. Una cartella costa {fmt(cardPrice)}.</p>
-      {me.chips < cardPrice ? <p className="hint">{me.chips ? 'Non hai abbastanza fiches per una cartella.' : outOfChips}</p> : (
-        <>
-          <div className="stepper">
-            <button className="btn" aria-label="Una cartella in meno" disabled={cards <= 1} onClick={() => setCards(cards - 1)}>−</button>
-            <output aria-label="Cartelle da comprare">{cards}</output>
-            <button className="btn" aria-label="Una cartella in più" disabled={cost + cardPrice > me.chips} onClick={() => setCards(cards + 1)}>+</button>
-          </div>
-          <button className="btn primary wide" disabled={busy || cost > me.chips}
-            onClick={async () => { if (await act('buy', { cards })) setCards(1); }}>
-            Compra {cards} {cards === 1 ? 'cartella' : 'cartelle'} per {fmt(cost)}
-          </button>
-        </>
-      )}
-      {owner
-        ? owner !== me && <p className="hint">Il tabellone è di {owner.name}.</p>
-        : <button className="btn wide" disabled={busy || boardPrice > me.chips} onClick={() => act('buy', { board: true })}>
-            Compra il tabellone per {fmt(boardPrice)}
-          </button>}
-    </div>
+    <>
+      <Tray amount={me.chips} table={table} />
+      <div className="dock">
+        <AwardButton table={table} isHost={isHost} open={open} />
+        {me.chips < cardPrice ? <p className="wait">{me.chips ? 'Non hai abbastanza fiches per una cartella.' : outOfChips}</p> : (
+          <>
+            <div className="stepper">
+              <button className="btn" aria-label="Una cartella in meno" disabled={cards <= 1} onClick={() => setCards(cards - 1)}>−</button>
+              <p><output aria-label="Cartelle da comprare">{cards}</output><small>{cards === 1 ? 'cartella' : 'cartelle'}, {fmt(cardPrice)} l'una</small></p>
+              <button className="btn" aria-label="Una cartella in più" disabled={cost + cardPrice > me.chips} onClick={() => setCards(cards + 1)}>+</button>
+            </div>
+            <button className="btn primary wide" disabled={busy || cost > me.chips}
+              onClick={async () => { if (await act('buy', { cards })) setCards(1); }}>
+              Compra {cards} {cards === 1 ? 'cartella' : 'cartelle'} per {fmt(cost)}
+            </button>
+          </>
+        )}
+        {owner
+          ? owner !== me && <p className="hint center-text">Il tabellone è di {owner.name}.</p>
+          : <button className="btn wide" disabled={busy || boardPrice > me.chips} onClick={() => act('buy', { board: true })}>
+              Compra il tabellone per {fmt(boardPrice)}
+            </button>}
+      </div>
+    </>
   );
 }
 
-function FreeControls({ table, me, act, busy }) {
+function FreeControls({ table, me, act, busy, isHost, open }) {
   const [amount, setAmount] = useState('');
-  if (!me.chips) return <p className="hint">{outOfChips}</p>;
-
   const value = Number(amount) || 0;
-  const unit = Math.max(1, Math.round(table.startChips / 100));
-  const steps = [unit, unit * 5, unit * 10].filter((n) => n <= me.chips);
+  const valid = Number.isInteger(value) && value >= 1 && value <= me.chips;
   const bet = async (n) => { if (await act('bet', { amount: n })) setAmount(''); };
   const allIn = () => {
     if (window.confirm(`All-in: metti tutte le tue ${fmt(me.chips)} fiches?`)) bet(me.chips);
   };
 
   return (
-    <div className="controls">
-      <form onSubmit={(e) => { e.preventDefault(); bet(value); }}>
-        <div className="chips">
-          {steps.map((n) => (
-            <button key={n} type="button" className="chip" onClick={() => setAmount(String(Math.min(me.chips, value + n)))}>+{fmt(n)}</button>
-          ))}
-        </div>
-        <div className="row">
-          <input aria-label="Puntata" placeholder="0" type="number" inputMode="numeric" min={1} max={me.chips} required
-            value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <button className="btn primary" disabled={busy || value < 1}>Punto {fmt(value)}</button>
-        </div>
-      </form>
-      <button className="btn raise wide" disabled={busy} onClick={allIn}>All-in {fmt(me.chips)}</button>
-    </div>
+    <>
+      <Tray amount={me.chips} table={table} room={me.chips - value} onTap={(n) => setAmount(String(value + n))} />
+      <div className="dock">
+        <AwardButton table={table} isHost={isHost} open={open} />
+        {!me.chips ? <p className="wait">{outOfChips}</p> : (
+          <>
+            <Amount label="Puntata" note={value > me.chips ? `massimo ${fmt(me.chips)}` : 'tocca le fiches'}
+              table={table} pile={valid ? value : 0} max={me.chips} value={amount} touched={amount !== ''} onChange={setAmount} onReset={() => setAmount('')} />
+            <div className="actions">
+              <button className="btn" disabled={busy} onClick={allIn}>All-in <b>{fmt(me.chips)}</b></button>
+              <button className="btn raise-btn" disabled={busy || !valid} onClick={() => bet(value)}>Punto <b>{fmt(value)}</b></button>
+            </div>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
