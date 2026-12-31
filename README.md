@@ -28,13 +28,21 @@ Per lavorare sull'interfaccia: `npm run dev` e, in un altro terminale, `npm --pr
 
 ## Pubblicazione su AWS
 
-Servono la AWS CLI configurata e un bucket S3 per caricare il codice. L'indirizzo compare alla fine.
+Servono la AWS CLI configurata e un bucket S3 a Milano per caricare il codice. L'indirizzo compare alla fine.
 
 ```bash
-BUCKET=nome-del-bucket ALERT_EMAIL=tu@esempio.it npm run deploy
+AWS_PROFILE=profilo BUCKET=nome-del-bucket npm run deploy
 ```
 
-`ALERT_EMAIL` è facoltativa: avvisa quando la spesa mensile dell'account supera 2,50 dollari.
+### Protezioni sulla spesa
+
+- CloudFront usa il piano gratuito a costo fisso: nessun extra, nemmeno sotto attacco. Blocca gli IP oltre 10.000 richieste in 5 minuti.
+- La Lambda risponde solo a CloudFront, con al massimo 5 esecuzioni insieme.
+- Se le richieste superano 2.000 al minuto per 3 minuti, o 250.000 in un giorno, l'app si spegne da sola. Per riaccenderla:
+
+```bash
+AWS_PROFILE=profilo npm run riaccendi
+```
 
 ## Struttura
 
@@ -42,4 +50,5 @@ BUCKET=nome-del-bucket ALERT_EMAIL=tu@esempio.it npm run deploy
 - `server/store.js`: salvataggio su DynamoDB, o in memoria in locale
 - `server/index.js`: handler Lambda, API e file del client
 - `client/`: interfaccia React
-- `template.yaml`: risorse AWS
+- `template.yaml`: Lambda, DynamoDB e interruttore automatico (Milano)
+- `edge.yaml`: CloudFront, WAF e piano gratuito (us-east-1)

@@ -13,19 +13,36 @@ export const session = {
   },
 };
 
+// CloudFront firma le richieste verso la Lambda e per i POST vuole l'impronta del contenuto.
+// Su http semplice (prove in rete locale) crypto.subtle non esiste, e non serve.
+async function sha256(text) {
+  const hash = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function api(path, { body, token } = {}) {
+  const text = body && JSON.stringify(body);
+  const headers = { 'content-type': 'application/json', ...(token && { 'x-token': token }) };
+  if (text && window.crypto?.subtle) headers['x-amz-content-sha256'] = await sha256(text);
+
   let res;
-  try {
-    res = await fetch(`/api/tables${path}`, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'content-type': 'application/json', ...(token && { 'x-token': token }) },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout?.(10000),
-    });
-  } catch {
-    throw new Error('Connessione assente. Controlla la rete.');
+  let data;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(`/api/tables${path}`, { method: text ? 'POST' : 'GET', headers, body: text, signal: AbortSignal.timeout?.(10000) });
+    } catch {
+      throw new Error('Connessione assente. Controlla la rete.');
+    }
+    data = await res.json().catch(() => ({}));
+    // Fermate da AWS prima di arrivare all'app (gli errori dell'app hanno sempre `error`):
+    // la mossa non è stata eseguita, si può ripetere.
+    const refused = !data.error && (res.status === 429 || res.status === 403);
+    if (!refused || attempt === 5) break;
+    await new Promise((r) => setTimeout(r, 150 * (attempt + 1) + Math.random() * 300));
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Errore del server'), { status: res.status });
+  if (!res.ok) {
+    if (!data.error) throw new Error('App troppo occupata, riprova tra poco.');
+    throw Object.assign(new Error(data.error), { status: res.status });
+  }
   return data;
 }

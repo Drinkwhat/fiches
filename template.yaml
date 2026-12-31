@@ -1,15 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Fiches - una Lambda con indirizzo pubblico e una tabella DynamoDB
-
-Parameters:
-  AlertEmail:
-    Type: String
-    Default: ''
-    Description: Email per l'avviso di spesa (vuota = nessun avviso)
-
-Conditions:
-  HasAlert: !Not [!Equals [!Ref AlertEmail, '']]
+Description: Fiches - una Lambda raggiungibile solo da CloudFront (edge.yaml) e una tabella DynamoDB
 
 Resources:
   Table:
@@ -29,6 +20,7 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 10
+      ReservedConcurrentExecutions: 5 # tetto di 50 richieste al secondo; una serata ne usa circa 10
       Environment:
         Variables: { TABLE_NAME: !Ref Table }
       Policies:
@@ -36,16 +28,87 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt Table.Arn
-      FunctionUrlConfig: { AuthType: NONE }
+      FunctionUrlConfig: { AuthType: AWS_IAM }
 
-  # Da ottobre 2025 un URL pubblico richiede anche questo permesso.
-  PublicInvoke:
+  # Solo le distribuzioni CloudFront di questo account possono chiamare la Lambda.
+  CloudFrontUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref App
+      Action: lambda:InvokeFunctionUrl
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
+      FunctionUrlAuthType: AWS_IAM
+
+  CloudFrontInvoke:
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref App
       Action: lambda:InvokeFunction
-      Principal: '*'
-      InvokedViaFunctionUrl: true
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
+
+  # Interruttore: porta a zero le esecuzioni di App. Si riaccende con `npm run riaccendi`.
+  Breaker:
+    Type: AWS::Serverless::Function
+    Properties:
+      InlineCode: |
+        const { Lambda } = require('@aws-sdk/client-lambda');
+        exports.handler = async (event) => {
+          console.log('Spengo Fiches:', event.alarmData?.alarmName);
+          await new Lambda().putFunctionConcurrency({ FunctionName: process.env.TARGET, ReservedConcurrentExecutions: 0 });
+        };
+      Handler: index.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Timeout: 30
+      Environment:
+        Variables: { TARGET: !Ref App }
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: lambda:PutFunctionConcurrency
+              Resource: !GetAtt App.Arn
+
+  BreakerPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Breaker
+      Action: lambda:InvokeFunction
+      Principal: lambda.alarms.cloudwatch.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  # Attacco veloce: più di 2.000 richieste al minuto per 3 minuti (una serata ne fa circa 650).
+  SpikeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Spegne Fiches se le richieste al minuto sono anomale
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: !Ref App }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 2000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!GetAtt Breaker.Arn]
+
+  # Attacco lento: più di 250.000 richieste in un giorno (una serata ne fa circa 110.000).
+  DailyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Spegne Fiches se le richieste in un giorno sono anomale
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: !Ref App }]
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: 250000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!GetAtt Breaker.Arn]
 
   Logs:
     Type: AWS::Logs::LogGroup
@@ -53,18 +116,8 @@ Resources:
       LogGroupName: !Sub /aws/lambda/${App}
       RetentionInDays: 14
 
-  Budget:
-    Type: AWS::Budgets::Budget
-    Condition: HasAlert
-    Properties:
-      Budget:
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: 5, Unit: USD }
-      NotificationsWithSubscribers:
-        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
-
 Outputs:
-  Url:
-    Value: !GetAtt AppUrl.FunctionUrl
+  OriginDomain:
+    Value: !Select [2, !Split ['/', !GetAtt AppUrl.FunctionUrl]]
+  FunctionName:
+    Value: !Ref App

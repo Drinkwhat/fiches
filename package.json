@@ -8,7 +8,10 @@
     "start": "node server/local.js",
     "dev": "node --watch server/local.js",
     "test": "node --test test/*.test.js",
-    "deploy": "npm test && npm run build && aws cloudformation package --template-file template.yaml --s3-bucket \"$BUCKET\" --output-template-file packaged.yaml && aws cloudformation deploy --template-file packaged.yaml --stack-name fiches --capabilities CAPABILITY_IAM --parameter-overrides AlertEmail=\"$ALERT_EMAIL\" && aws cloudformation describe-stacks --stack-name fiches --query 'Stacks[0].Outputs' --output table"
+    "deploy": "./deploy.sh",
+    "riaccendi": "aws lambda put-function-concurrency --region eu-south-1 --reserved-concurrent-executions 5 --function-name $(aws cloudformation describe-stacks --region eu-south-1 --stack-name fiches --query \"Stacks[0].Outputs[?OutputKey=='FunctionName'].OutputValue\" --output text)"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }
