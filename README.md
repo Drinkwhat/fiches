@@ -1,5 +1,12 @@
 # Fiches
 
+*Poker chips on your phone, real cards on the table. A chip counter for home games: Texas Hold'em with blinds, side pots and undo, plus tombola and free play. React client, one AWS Lambda, one DynamoDB table. The interface is in Italian.*
+
+<p>
+  <img src="docs/partita.gif" height="380" alt="Dal telefono: si toccano le fiches per rilanciare e finiscono nel piatto">
+  <img src="docs/schermo.png" height="380" alt="Lo schermo grande: cinque giocatori attorno al piatto con le loro puntate">
+</p>
+
 Conta le fiches dal telefono: le carte (o le cartelle) restano vere sul tavolo.
 
 - **Tavoli separati**: chi crea il tavolo è il banco e invita gli altri con codice o QR.
@@ -53,3 +60,7 @@ AWS_PROFILE=profilo npm run riaccendi
 - `breaker/`: spegne l'app quando scattano gli allarmi sulla spesa
 - `template.yaml`: Lambda, DynamoDB e interruttore automatico (Milano)
 - `edge.yaml`: CloudFront, WAF e piano gratuito (us-east-1)
+
+## Licenza
+
+[MIT](LICENSE)
