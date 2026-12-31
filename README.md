@@ -50,5 +50,6 @@ AWS_PROFILE=profilo npm run riaccendi
 - `server/store.js`: salvataggio su DynamoDB, o in memoria in locale
 - `server/index.js`: handler Lambda, API e file del client
 - `client/`: interfaccia React
+- `breaker/`: spegne l'app quando scattano gli allarmi sulla spesa
 - `template.yaml`: Lambda, DynamoDB e interruttore automatico (Milano)
 - `edge.yaml`: CloudFront, WAF e piano gratuito (us-east-1)

@@ -52,12 +52,7 @@ Resources:
   Breaker:
     Type: AWS::Serverless::Function
     Properties:
-      InlineCode: |
-        const { Lambda } = require('@aws-sdk/client-lambda');
-        exports.handler = async (event) => {
-          console.log('Spengo Fiches:', event.alarmData?.alarmName);
-          await new Lambda().putFunctionConcurrency({ FunctionName: process.env.TARGET, ReservedConcurrentExecutions: 0 });
-        };
+      CodeUri: breaker/
       Handler: index.handler
       Runtime: nodejs22.x
       Architectures: [arm64]
