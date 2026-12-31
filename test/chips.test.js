@@ -5,7 +5,7 @@ test('fiches: le pile più il resto fanno sempre l\'importo', async () => {
   const { chipColor, chipValues, toChips } = await import('../client/src/format.js');
   for (const [startChips, sb] of [[1000, 5], [200, 1], [10000, 50], [1_000_000, 5000], [1, 1], [1000, 5000]]) {
     const values = chipValues({ startChips, sb });
-    assert.ok(values.length >= 1 && values.length <= 5);
+    assert.ok(values.length >= 4 && values.length <= 5);
     for (const amount of [0, 1, 7, 99, 990, 1000, 1337, 54321, 1_000_000_000]) {
       for (const keep of [undefined, []]) {
         const { counts, rest } = toChips(amount, values, keep);

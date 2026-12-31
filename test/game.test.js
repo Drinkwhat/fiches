@@ -29,6 +29,35 @@ test('bui: il dealer gira, in due il dealer è piccolo buio, assenti e senza fic
   assert.deepEqual([t.hand.sbId, t.hand.bbId], [id(1), id(0)]);
 });
 
+test('bui: raddoppiano a tempo, alla mano dopo, una volta sola; annulla li riporta indietro', (c) => {
+  c.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const min = 60_000;
+  const { t, act } = setup('poker', [1000, 1000, 1000]);
+  const blinds = () => [t.sb, t.bb];
+  const close = () => { while (t.players.filter((p) => p.inHand && !p.folded).length > 1) act(t.players.findIndex((p) => p.inHand && !p.folded), 'fold'); act(0, 'award', { winners: [] }); };
+  act(0, 'hand'); close();
+  c.mock.timers.tick(500 * min);
+  act(0, 'hand'); close();
+  assert.deepEqual(blinds(), [5, 10]); // senza opzione non salgono mai
+
+  t.blindsEvery = 15;
+  c.mock.timers.tick(60 * min);
+  act(0, 'hand');
+  assert.deepEqual(blinds(), [5, 10]); // il tempo parte dalla prima mano
+  const at = t.blindsAt;
+  c.mock.timers.tick(100 * min);
+  assert.deepEqual(blinds(), [5, 10]); // mai a mano in corso
+  close();
+  act(0, 'hand');
+  assert.deepEqual([...blinds(), t.hand.bb], [10, 20, 20]);
+  assert.match(t.log[0].text, /Bui saliti a 10\/20/);
+  act(0, 'undo');
+  assert.deepEqual([...blinds(), t.blindsAt], [5, 10, at]);
+  act(0, 'hand'); close();
+  act(0, 'hand');
+  assert.deepEqual(blinds(), [10, 20]);
+});
+
 test('vedere, rilanciare e puntata nel frattempo salita', () => {
   const { act, v } = setup('poker', [1000, 1000, 1000]);
   act(0, 'hand');

@@ -62,7 +62,7 @@ export default function Home({ code: invited, onEnter }) {
     setTaken(null);
     try {
       const { token, table } = creating
-        ? await api('', { body: { name: f.name, mode, startChips: Number(f.startChips), sb: Number(f.sb), bb: Number(f.bb), cardPrice: Number(f.cardPrice) } })
+        ? await api('', { body: { name: f.name, mode, startChips: Number(f.startChips), sb: Number(f.sb), bb: Number(f.bb), blindsEvery: Number(f.blindsEvery || 0), cardPrice: Number(f.cardPrice) } })
         : await api(`/${encodeURIComponent(f.code.trim())}/join`, { body: { name: f.name } });
       session.set(table.code, token);
       onEnter(table.code);
@@ -151,6 +151,14 @@ export default function Home({ code: invited, onEnter }) {
                 </>
               )}
             </div>
+            {mode === 'poker' && (
+              <label className="inline">I bui raddoppiano
+                <select name="blindsEvery" defaultValue="0">
+                  <option value="0">Mai</option>
+                  {[10, 15, 20, 30, 45, 60].map((n) => <option key={n} value={n}>Ogni {n} minuti</option>)}
+                </select>
+              </label>
+            )}
             {mode === 'tombola' && <small className="hint">Il tabellone costa come 6 cartelle: {(Number(cardPrice) || 0) * 6} fiches.</small>}
           </>
         )}

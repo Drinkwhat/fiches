@@ -24,7 +24,7 @@ Sostituisce solo le fiches, non il gioco: niente carte virtuali e niente turni i
 - Il server non sa se la mano è al flop, al turn o al river: puntate pari non significa mano finita.
 
 ## Capabilities and Constraints
-- Poker Texas Hold'em: bui e dealer automatici, vedo, rilancio, fold, all-in, piatti secondari.
+- Poker Texas Hold'em: bui e dealer automatici, aumento dei bui a tempo, vedo, rilancio, fold, all-in, piatti secondari.
 - Tombola: cartelle e tabellone; il banco assegna i premi.
 - Libero: puntate a piacere; il banco assegna il piatto.
 - Il banco ricarica i giocatori e annulla le ultime 10 mosse.

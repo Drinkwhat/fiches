@@ -3,7 +3,7 @@
 Conta le fiches dal telefono: le carte (o le cartelle) restano vere sul tavolo.
 
 - **Tavoli separati**: chi crea il tavolo è il banco e invita gli altri con codice o QR.
-- **Poker Texas Hold'em**: bui e dealer automatici, vedo, rilancio (minimo, metà piatto, piatto, massimo), fold, all-in, piatti secondari. I turni li gestite voi.
+- **Poker Texas Hold'em**: bui e dealer automatici, bui che raddoppiano ogni tot minuti (si sceglie creando il tavolo, scattano alla mano successiva), vedo, rilancio (minimo, metà piatto, piatto, massimo), fold, all-in, piatti secondari. I turni li gestite voi.
 - **Schermo grande**: da computer o TV, "Schermo" e il codice mostrano tutto il tavolo senza occupare un posto. Il telefono mostra invece la situazione del singolo giocatore; chi gioca da computer vede entrambe.
 - **Tombola**: chi crea il tavolo decide il prezzo della cartella; il tabellone costa come 6 cartelle. Il banco assegna i premi dal piatto e, quando è vuoto, si ricomprano le cartelle.
 - **Libero**: si punta quando si vuole e il banco assegna il piatto, anche a pezzi.

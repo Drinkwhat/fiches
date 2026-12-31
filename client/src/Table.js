@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { api, session } from './api';
-import { fmt, tags } from './format';
+import { blinds, fmt, tags } from './format';
 import useTable from './useTable';
 import { Board, InviteCode, Log } from './Board';
 import Bank, { PokerAward } from './Bank';
@@ -88,6 +88,7 @@ export default function Table({ code, token, onExit }) {
           <span ref={pot} className="pot-chips"><Piles amount={table.pot} table={table} /></span>
           <span>Piatto</span>
           <strong>{fmt(table.pot)}</strong>
+          {table.mode === 'poker' && <small>Bui {blinds(table)}</small>}
         </section>
 
         <section className="mine" aria-label="Le tue fiches">

@@ -26,7 +26,7 @@ function log(t, text) {
   t.log = [{ at: Date.now(), text }, ...t.log].slice(0, MAX_LOG);
 }
 
-function createTable(code, { name, mode, startChips, sb, bb, cardPrice }) {
+function createTable(code, { name, mode, startChips, sb, bb, blindsEvery, cardPrice }) {
   if (!['poker', 'tombola', 'free'].includes(mode)) fail('Modalità non valida');
   const t = {
     code, mode, version: 1, pot: 0, hand: null, dealer: null, players: [], log: [], undo: [],
@@ -35,6 +35,8 @@ function createTable(code, { name, mode, startChips, sb, bb, cardPrice }) {
   if (mode === 'poker') {
     t.sb = int(sb, 1, 'Piccolo buio');
     t.bb = int(bb, t.sb, 'Grande buio');
+    t.blindsEvery = int(blindsEvery ?? 0, 0, 'Aumento dei bui'); // minuti, 0 = mai
+    t.blindsAt = null; // il tempo parte dalla prima mano
   }
   if (mode === 'tombola') t.cardPrice = int(cardPrice, 1, 'Prezzo della cartella');
   t.host = join(t, name).id;
@@ -119,10 +121,22 @@ function put(p, amount) {
   p.bet += amount;
 }
 
+// I bui salgono solo tra una mano e l'altra, e di un livello alla volta anche dopo una lunga pausa.
+function raiseBlinds(t) {
+  if (!t.blindsEvery) return '';
+  const now = Date.now();
+  const due = t.blindsAt !== null && now >= t.blindsAt;
+  if (due || t.blindsAt === null) t.blindsAt = now + t.blindsEvery * 60_000;
+  if (!due || t.bb * 2 > MAX) return '';
+  t.sb *= 2;
+  t.bb *= 2;
+  return `Bui saliti a ${t.sb}/${t.bb}. `;
+}
+
 const SNAP = ['chips', 'received', 'bet', 'inHand', 'folded', 'cards', 'board'];
 function snapshot(t) {
   return {
-    pot: t.pot, hand: t.hand, dealer: t.dealer,
+    pot: t.pot, hand: t.hand, dealer: t.dealer, sb: t.sb, bb: t.bb, blindsAt: t.blindsAt,
     players: Object.fromEntries(t.players.map((p) => [p.id, Object.fromEntries(SNAP.map((k) => [k, p[k]]))])),
   };
 }
@@ -172,6 +186,7 @@ const actions = {
     if (t.hand) fail('Chiudi prima la mano in corso');
     const seats = afterDealer(t).filter((p) => p.chips > 0 && !p.away);
     if (seats.length < 2) fail('Servono almeno due giocatori con fiches');
+    const raised = raiseBlinds(t);
     for (const p of t.players) Object.assign(p, { bet: 0, folded: false, inHand: seats.includes(p) });
     t.dealer = seats[0].id;
     // In due il dealer mette il piccolo buio.
@@ -179,7 +194,7 @@ const actions = {
     put(sb, Math.min(sb.chips, t.sb));
     put(bb, Math.min(bb.chips, t.bb));
     t.hand = { bb: t.bb, sbId: sb.id, bbId: bb.id };
-    return `Nuova mano: dealer ${seats[0].name}, bui ${sb.name} e ${bb.name}`;
+    return `${raised}Nuova mano: dealer ${seats[0].name}, bui ${sb.name} e ${bb.name}`;
   },
 
   award(t, me, { winners, amount }) {
@@ -276,7 +291,7 @@ function auth(t, token) {
 function view(t, me) {
   return {
     code: t.code, mode: t.mode, version: t.version, startChips: t.startChips, sb: t.sb, bb: t.bb,
-    cardPrice: t.cardPrice, boardPrice: t.cardPrice && t.cardPrice * BOARD_CARDS,
+    blindsEvery: t.blindsEvery, blindsAt: t.blindsAt, cardPrice: t.cardPrice, boardPrice: t.cardPrice && t.cardPrice * BOARD_CARDS,
     host: t.host, me: me?.id ?? null, dealer: t.dealer, hand: t.hand, log: t.log,
     pot: t.mode === 'poker' ? sum(t.players, (p) => p.bet) : t.pot,
     toCall: me ? toCall(t, me) : 0,
