@@ -1,261 +1,120 @@
-const express = require('express');
-const path = require('path');
-require('dotenv').config();
-const db = require('./database');
+// Handler Lambda (Function URL): API sotto /api, tutto il resto è il client compilato.
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomInt } = require('node:crypto');
+const game = require('./game');
+const { memoryStore, dynamoStore } = require('./store');
 
-const app = express();
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza I, L, O, 0, 1
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
+};
 
-// Middleware
-app.use(express.json());
-app.use(express.static(path.join(__dirname, '../client/build')));
+// File letti una volta all'avvio: si servono solo questi, quindi nessun percorso arbitrario.
+const PUBLIC = path.join(__dirname, 'public');
+const files = new Map(
+  !fs.existsSync(PUBLIC) ? [] : fs.readdirSync(PUBLIC, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && TYPES[path.extname(f.name)])
+    .map((f) => {
+      const full = path.join(f.parentPath, f.name);
+      return ['/' + path.relative(PUBLIC, full), { type: TYPES[path.extname(f.name)], body: fs.readFileSync(full, 'utf8') }];
+    })
+);
 
-function createId() {
-  return Math.random().toString(36).slice(2, 10);
+const reply = (statusCode, body, headers = {}) => ({
+  statusCode,
+  headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+});
+
+function serveFile(url) {
+  const name = files.has(url) ? url : '/index.html';
+  const file = files.get(name);
+  if (!file) return reply(404, { error: 'Client non compilato: esegui npm run build' });
+  return reply(200, file.body, {
+    'content-type': file.type,
+    'cache-control': name.startsWith('/static/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
 }
 
-// Health
-app.get('/api/health', async (req, res) => {
-  try {
-    const players = await db.getPlayers();
-    const pot = await db.getPot();
-    res.json({ status: 'OK', players: players.length, pot });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
+const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-// Session: join -> create player and assign initial chips
-app.post('/api/session/join', async (req, res) => {
-  const { name } = req.body || {};
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    return res.status(400).json({ error: 'Nome giocatore mancante' });
-  }
-
-  try {
-    const playerId = createId();
-    const initialChips = Number(process.env.INITIAL_CHIPS || 0);
-
-    await db.addPlayer(playerId, name.trim(), Math.max(0, initialChips));
-    await db.addHistory('join', playerId, name.trim(), initialChips, `${name} si è unito con ${initialChips} fiches`);
-
-    res.json({ playerId, chips: Math.max(0, initialChips) });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Chips: give chips to player (ADMIN ONLY)
-app.post('/api/chips/give', async (req, res) => {
-  const { playerId, amount, token } = req.body || {};
-  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
-    return res.status(403).json({ error: 'Not authorized' });
+function createHandler(store) {
+  // Legge, applica la mossa e salva; se nel frattempo il tavolo è cambiato, ricomincia.
+  async function update(code, fn) {
+    for (let i = 0; i < 20; i++) {
+      const table = await store.get(code);
+      if (!table) throw httpError(404, 'Tavolo non trovato');
+      const expected = table.version;
+      const me = fn(table);
+      table.version++;
+      if (await store.save(table, expected)) return { table, me };
+      await new Promise((r) => setTimeout(r, Math.random() * 25 * (i + 1)));
+    }
+    throw httpError(503, 'Tavolo occupato, riprova');
   }
 
-  try {
-    const player = await db.getPlayer(playerId);
-    if (!player) {
-      return res.status(404).json({ error: 'Giocatore non trovato' });
+  async function api(method, parts, body, token) {
+    const [root, rawCode, action] = parts;
+    if (root !== 'tables') throw httpError(404, 'Non trovato');
+
+    if (method === 'POST' && !rawCode) {
+      for (let i = 0; i < 5; i++) {
+        const code = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+        const table = game.createTable(code, body);
+        const me = table.players[0];
+        if (await store.save(table, null)) return { token: me.token, table: game.view(table, me) };
+      }
+      throw httpError(503, 'Riprova');
     }
 
-    const inc = Number(amount || 0);
-    if (!Number.isFinite(inc) || inc <= 0) {
-      return res.status(400).json({ error: 'Quantità non valida' });
+    const code = (rawCode || '').toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) throw httpError(404, 'Tavolo non trovato');
+
+    if (method === 'GET' && !action) {
+      const table = await store.get(code);
+      if (!table) throw httpError(404, 'Tavolo non trovato');
+      return { table: game.view(table, game.auth(table, token)) };
     }
-
-    const newChips = player.chips + inc;
-    await db.updatePlayerChips(playerId, newChips);
-    await db.addHistory('give', playerId, player.name, inc, `Admin ha dato ${inc} fiches a ${player.name}`);
-
-    res.json({ playerId, chips: newChips });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Chips: take chips from player (placing on pot)
-app.post('/api/chips/take', async (req, res) => {
-  const { playerId, amount } = req.body || {};
-
-  try {
-    const player = await db.getPlayer(playerId);
-    if (!player) {
-      return res.status(404).json({ error: 'Giocatore non trovato' });
+    // Schermo grande: basta il codice, che permetterebbe comunque di entrare.
+    if (method === 'GET' && action === 'screen') {
+      const table = await store.get(code);
+      if (!table) throw httpError(404, 'Tavolo non trovato');
+      return { table: game.view(table) };
     }
-
-    const dec = Number(amount || 0);
-    if (!Number.isFinite(dec) || dec <= 0) {
-      return res.status(400).json({ error: 'Quantità non valida' });
+    if (method === 'POST' && action === 'join') {
+      const { table, me } = await update(code, (t) => game.join(t, body.name));
+      return { token: me.token, table: game.view(table, me) };
     }
-
-    const actualDec = Math.min(player.chips, dec);
-    const newChips = player.chips - actualDec;
-    const pot = await db.getPot();
-    const newPot = pot + actualDec;
-
-    await db.updatePlayerChips(playerId, newChips);
-    await db.incrementPlayerBet(playerId, actualDec);
-    await db.setPot(newPot);
-    await db.addHistory('placed', playerId, player.name, actualDec, `${player.name} ha piazzato ${actualDec} fiches`);
-
-    res.json({ playerId, chips: newChips, pot: newPot });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Chips: set exact chips (ADMIN ONLY)
-app.post('/api/chips/set', async (req, res) => {
-  const { playerId, chips, token } = req.body || {};
-  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
-    return res.status(403).json({ error: 'Not authorized' });
-  }
-
-  try {
-    const player = await db.getPlayer(playerId);
-    if (!player) {
-      return res.status(404).json({ error: 'Giocatore non trovato' });
+    if (method === 'POST' && action === 'claim') {
+      const { me } = await update(code, (t) => game.claim(t, body.name));
+      return { token: me };
     }
-
-    const val = Number(chips);
-    if (!Number.isFinite(val) || val < 0) {
-      return res.status(400).json({ error: 'Valore chips non valido' });
+    if (method === 'POST' && action === 'act') {
+      const { table, me } = await update(code, (t) => game.act(t, token, body));
+      return { table: game.view(table, me) };
     }
-
-    await db.updatePlayerChips(playerId, val);
-    res.json({ playerId, chips: val });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Session: list players (name + fiches count)
-app.get('/api/session/players', async (req, res) => {
-  try {
-    const players = await db.getPlayers();
-    res.json({ players });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Pot status
-app.get('/api/pot', async (req, res) => {
-  try {
-    const pot = await db.getPot();
-    res.json({ pot });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Admin: return chips from pot to player
-app.post('/api/admin/return', async (req, res) => {
-  const { playerId, amount, token } = req.body || {};
-  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
-    return res.status(403).json({ error: 'Not authorized' });
+    throw httpError(404, 'Non trovato');
   }
 
-  try {
-    const player = await db.getPlayer(playerId);
-    if (!player) {
-      return res.status(404).json({ error: 'Giocatore non trovato' });
+  return async function handler(event) {
+    const url = event.rawPath || '/';
+    if (!url.startsWith('/api/')) return serveFile(url);
+    try {
+      const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString() : event.body;
+      let body;
+      try { body = JSON.parse(raw || '{}'); } catch { throw httpError(400, 'Richiesta non valida'); }
+      if (!body || typeof body !== 'object') throw httpError(400, 'Richiesta non valida');
+      const parts = url.slice(5).split('/').filter(Boolean);
+      return reply(200, await api(event.requestContext.http.method, parts, body, event.headers?.['x-token']));
+    } catch (e) {
+      if (!e.status) console.error(e);
+      return reply(e.status || 500, { error: e.status ? e.message : 'Errore del server' });
     }
+  };
+}
 
-    const val = Number(amount || 0);
-    if (!Number.isFinite(val) || val <= 0) {
-      return res.status(400).json({ error: 'Quantità non valida' });
-    }
-
-    const pot = await db.getPot();
-    const actual = Math.min(pot, val);
-    const newPot = pot - actual;
-    const newChips = player.chips + actual;
-
-    await db.setPot(newPot);
-    await db.updatePlayerChips(playerId, newChips);
-    await db.addHistory('returned', playerId, player.name, actual, `Admin ha restituito ${actual} fiches a ${player.name}`);
-
-    res.json({ playerId, chips: newChips, pot: newPot });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Admin: reset pot
-app.post('/api/admin/pot/reset', async (req, res) => {
-  const { token } = req.body || {};
-  if (ADMIN_TOKEN && token !== ADMIN_TOKEN) {
-    return res.status(403).json({ error: 'Not authorized' });
-  }
-
-  try {
-    await db.setPot(0);
-    await db.resetAllBets();
-    await db.addHistory('reset', '', '', 0, 'Admin ha resettato il piatto');
-    res.json({ pot: 0 });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Get history
-app.get('/api/history', async (req, res) => {
-  try {
-    const history = await db.getHistory();
-    res.json({ history });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Session: leave -> remove player
-app.post('/api/session/leave', async (req, res) => {
-  const { playerId } = req.body || {};
-  try {
-    const player = await db.getPlayer(playerId);
-    if (player) {
-      await db.removePlayer(playerId);
-      return res.json({ status: 'ok' });
-    }
-    res.status(404).json({ error: 'Giocatore non trovato' });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Admin: reset session
-app.post('/api/session/reset', async (req, res) => {
-  try {
-    await db.clearPlayers();
-    res.json({ status: 'reset' });
-  } catch (e) {
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
-// Serve React app
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/build/index.html'));
-});
-
-// Initialize database and start server
-const PORT = process.env.PORT || 3000;
-
-db.init()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`🎟️  Server Fiches in ascolto su porta ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error('❌ Errore inizializzazione database:', err);
-    process.exit(1);
-  });
-
-// Graceful shutdown
-process.on('SIGINT', async () => {
-  console.log('\n🛑 Chiusura server...');
-  await db.close();
-  process.exit(0);
-});
+const { TABLE_NAME } = process.env;
+exports.createHandler = createHandler;
+exports.handler = createHandler(TABLE_NAME ? dynamoStore(TABLE_NAME) : memoryStore());

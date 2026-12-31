@@ -1,121 +1,45 @@
-# Gestione Chips (Fiches) 🎟️
+# Fiches
 
-Applicazione web per gestire le chips (fiches) dei giocatori durante la Tombola di Natale con database SQLite persistente.
+Conta le fiches dal telefono: le carte (o le cartelle) restano vere sul tavolo.
 
-## Caratteristiche
+- **Tavoli separati**: chi crea il tavolo è il banco e invita gli altri con codice o QR.
+- **Poker Texas Hold'em**: bui e dealer automatici, vedo, rilancio (minimo, metà piatto, piatto, massimo), fold, all-in, piatti secondari. I turni li gestite voi.
+- **Schermo grande**: da computer o TV, "Schermo" e il codice mostrano tutto il tavolo senza occupare un posto. Il telefono mostra invece la situazione del singolo giocatore; chi gioca da computer vede entrambe.
+- **Tombola**: chi crea il tavolo decide il prezzo della cartella; il tabellone costa come 6 cartelle. Il banco assegna i premi dal piatto e, quando è vuoto, si ricomprano le cartelle.
+- **Libero**: si punta quando si vuole e il banco assegna il piatto, anche a pezzi.
+- Il banco ricarica le fiches e può annullare le ultime 10 mosse.
+- Chi cambia telefono riscrive il suo nome e chiede di rientrare: conferma il banco o, se è il banco a rientrare, un altro giocatore.
+- I tavoli si cancellano da soli 30 giorni dopo l'ultima mossa.
 
-✅ Join dei giocatori in sessione  
-✅ Ogni giocatore parte con lo stesso numero di chips (configurabile)  
-✅ I giocatori possono solo mettere chips sul piatto  
-✅ Solo l'admin (server) può restituire chips ai giocatori  
-✅ **Database SQLite persistente** - i dati non si perdono al riavvio  
-✅ **Cronologia operazioni** - traccia tutte le transazioni  
-✅ Lista giocatori con saldo chips  
-✅ Controlli rapidi con input personalizzabile  
-✅ Interfaccia responsive per telefoni  
-✅ Dashboard admin con PIN  
-✅ Design natalizio  
-✅ Semplice e veloce  
+## In locale
 
-## Installazione
-
-### Prerequisiti
-- Node.js >= 16
-- npm
-
-### Setup Locale
+Serve Node.js 22 o superiore. I tavoli stanno in memoria: si perdono riavviando il server.
 
 ```bash
-# Installa dipendenze server
-npm install
-
-# Installa dipendenze client
-cd client
-npm install
-cd ..
+npm --prefix client install
+npm run build
+npm start          # stampa gli indirizzi da aprire
+npm test
 ```
 
-### Avvia in Development
+Per giocare con i telefoni sulla stessa rete Wi-Fi, apri anche sul computer l'indirizzo "Dai telefoni": il QR usa l'indirizzo della pagina e con `localhost` non funzionerebbe.
+
+Per lavorare sull'interfaccia: `npm run dev` e, in un altro terminale, `npm --prefix client start` (http://localhost:3000).
+
+## Pubblicazione su AWS
+
+Servono la AWS CLI configurata e un bucket S3 per caricare il codice. L'indirizzo compare alla fine.
 
 ```bash
-# Terminal 1 - Server
-npm run dev
-
-# Terminal 2 - Client
-cd client && npm start
+BUCKET=nome-del-bucket ALERT_EMAIL=tu@esempio.it npm run deploy
 ```
 
-L'app sarà disponibile su `http://localhost:3000`
+`ALERT_EMAIL` è facoltativa: avvisa quando la spesa mensile dell'account supera 2,50 dollari.
 
-## Con Docker
+## Struttura
 
-```bash
-# Build e avvia
-docker-compose up --build
-
-# Visita http://localhost:3000
-```
-
-## Come Usare
-
-1. **Inserisci il tuo nome** e clicca "Inizia"
-2. **Metti chips sul piatto** - Usa i pulsanti per togliere chips dal tuo saldo
-3. **Restituzioni** - Solo l'admin può restituire chips ai giocatori
-
-## API Endpoints
-
-- `POST /api/session/join` - Crea un giocatore e ritorna `playerId` + `chips`
-- `GET /api/session/players` - Lista giocatori (nome, chips)
-- `POST /api/session/leave` - Rimuovi giocatore dalla sessione
-- `POST /api/chips/give` - Aggiungi chips (`playerId`, `amount`) [ADMIN]
-- `POST /api/chips/take` - Togli chips (`playerId`, `amount`), aggiunge al piatto
-- `POST /api/chips/set` - Imposta chips (`playerId`, `chips`) [ADMIN]
-- `GET /api/pot` - Stato del piatto
-- `POST /api/admin/return` - Restituisci chips dal piatto al giocatore [ADMIN]
-- `POST /api/admin/pot/reset` - Resetta piatto [ADMIN]
-- `GET /api/history` - Cronologia di tutte le operazioni
-
-## Struttura Progetto
-
-```
-fiches/
-├── server/
-│   ├── index.js           # Server Express (API endpoints)
-│   └── database.js        # Database SQLite wrapper
-├── data/
-│   └── fiches.db          # Database SQLite (creato automaticamente)
-├── client/
-│   ├── src/
-│   │   ├── App.js         # Interfaccia giocatore
-│   │   ├── AdminDashboard.js  # Dashboard admin
-│   │   ├── App.css        # Stili player
-│   │   ├── AdminDashboard.css # Stili admin
-│   │   └── index.js       # Entry point
-│   └── package.json
-├── Dockerfile
-├── docker-compose.yml
-├── package.json
-└── README.md
-```
-
-## Database
-
-L'app usa **SQLite** per persistenza dei dati:
-- **players**: playerId, name, chips
-- **history**: cronologia di tutte le operazioni (join, give, take, return, reset)
-- **config**: configurazione globale (piatto, etc.)
-
-Il database è salvato in `data/fiches.db` e viene creato automaticamente al primo avvio.
-
-In Docker, i dati sono persistenti grazie al volume `fiches-data`.
-
-## Note
-
-- Imposta chips iniziali con `INITIAL_CHIPS` nel file `.env` (default 0)
-- Imposta il token admin con `ADMIN_TOKEN` nel file `.env` per proteggere le operazioni admin
-- Il database SQLite mantiene tutti i dati anche dopo riavvio del server
-- Semplice, veloce, pensato per telefoni
-
-## License
-
-MIT
+- `server/game.js`: regole, funzioni pure senza rete né database
+- `server/store.js`: salvataggio su DynamoDB, o in memoria in locale
+- `server/index.js`: handler Lambda, API e file del client
+- `client/`: interfaccia React
+- `template.yaml`: risorse AWS

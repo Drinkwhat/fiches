@@ -1,0 +1,70 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Fiches - una Lambda con indirizzo pubblico e una tabella DynamoDB
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Email per l'avviso di spesa (vuota = nessun avviso)
+
+Conditions:
+  HasAlert: !Not [!Equals [!Ref AlertEmail, '']]
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: code, AttributeType: S }]
+      KeySchema: [{ AttributeName: code, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: expires, Enabled: true }
+
+  App:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: server/
+      Handler: index.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 10
+      Environment:
+        Variables: { TABLE_NAME: !Ref Table }
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+      FunctionUrlConfig: { AuthType: NONE }
+
+  # Da ottobre 2025 un URL pubblico richiede anche questo permesso.
+  PublicInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref App
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${App}
+      RetentionInDays: 14
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlert
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 5, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  Url:
+    Value: !GetAtt AppUrl.FunctionUrl
