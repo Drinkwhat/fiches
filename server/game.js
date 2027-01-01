@@ -7,6 +7,8 @@ const MAX_LOG = 50;
 const MAX_UNDO = 10;
 const CLAIM_MS = 2 * 60 * 1000; // how long a rejoin request stays valid
 const BOARD_CARDS = 6; // the caller's board costs as much as 6 cards
+const MAX_HANDS = 4; // blackjack: one hand split at most three times
+const PAYS = { lose: 0, push: 1, win: 2, blackjack: 2.5 }; // what comes back, bet included
 
 function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status });
@@ -27,7 +29,7 @@ function log(t, text) {
 }
 
 function createTable(code, { name, mode, startChips, sb, bb, blindsEvery, cardPrice }) {
-  if (!['poker', 'tombola', 'free'].includes(mode)) fail('Modalità non valida');
+  if (!['poker', 'blackjack', 'tombola', 'free'].includes(mode)) fail('Modalità non valida');
   const t = {
     code, mode, version: 1, pot: 0, hand: null, dealer: null, players: [], log: [], undo: [],
     startChips: int(startChips, 1, 'Fiches iniziali'),
@@ -51,7 +53,7 @@ function join(t, rawName) {
   const p = {
     id: randomUUID().slice(0, 8), token: randomUUID(), name,
     chips: t.startChips, received: t.startChips, bet: 0, inHand: false, folded: false, away: false,
-    cards: 0, board: false,
+    cards: 0, board: false, hands: [],
   };
   t.players.push(p);
   log(t, `${name} entra con ${t.startChips} fiches`);
@@ -133,12 +135,23 @@ function raiseBlinds(t) {
   return `Bui saliti a ${t.sb}/${t.bb}. `;
 }
 
-const SNAP = ['chips', 'received', 'bet', 'inHand', 'folded', 'cards', 'board'];
+const SNAP = ['chips', 'received', 'bet', 'inHand', 'folded', 'cards', 'board', 'hands'];
+// Shallow: moves must replace `hands`, never change it in place.
 function snapshot(t) {
   return {
     pot: t.pot, hand: t.hand, dealer: t.dealer, sb: t.sb, bb: t.bb, blindsAt: t.blindsAt,
     players: Object.fromEntries(t.players.map((p) => [p.id, Object.fromEntries(SNAP.map((k) => [k, p[k]]))])),
   };
+}
+
+// The blackjack hand a player is doubling or splitting: either way it takes another bet of the same size.
+function openHand(t, me, i) {
+  if (t.mode !== 'blackjack') fail('Disponibile solo nel blackjack');
+  const hand = Number.isInteger(i) && me.hands[i];
+  if (!hand) fail('Mano non trovata');
+  if (hand.doubled) fail('Hai già raddoppiato questa mano');
+  if (hand.bet > me.chips) fail('Non hai abbastanza fiches');
+  return hand;
 }
 
 const actions = {
@@ -154,9 +167,60 @@ const actions = {
       return `${me.name} ${verb} ${amount}`;
     }
     if (t.mode === 'tombola') fail('Nella tombola si comprano le cartelle');
+    if (t.mode === 'blackjack') {
+      if (me.id === t.host) fail('Il banco non punta');
+      if (me.hands.length) fail('Hai già puntato in questa mano');
+      me.hands = [{ bet: amount, doubled: false }];
+      put(me, amount);
+      return `${me.name} punta ${amount}`;
+    }
     put(me, amount);
     t.pot += amount;
     return `${me.name} punta ${amount}`;
+  },
+
+  double(t, me, { hand: i }) {
+    const { bet } = openHand(t, me, i);
+    me.hands = me.hands.map((h, j) => (j === i ? { bet: bet * 2, doubled: true } : h));
+    put(me, bet);
+    return `${me.name} raddoppia con ${bet}`;
+  },
+
+  split(t, me, { hand: i }) {
+    const hand = openHand(t, me, i);
+    if (me.hands.length >= MAX_HANDS) fail(`Si può arrivare al massimo a ${MAX_HANDS} mani`);
+    me.hands = me.hands.toSpliced(i, 0, { ...hand });
+    put(me, hand.bet);
+    return `${me.name} divide con ${hand.bet}`;
+  },
+
+  // Blackjack: `results` has one outcome per hand for each player who bet. The banker's own chips win and pay.
+  settle(t, host, { results }) {
+    if (t.mode !== 'blackjack') fail('Disponibile solo nel blackjack');
+    const list = t.players.filter((p) => p.hands.length);
+    if (!list.length) fail('Nessuno ha puntato');
+    const payouts = list.map((p) => {
+      const chosen = results && Object.hasOwn(results, p.id) && results[p.id];
+      if (!Array.isArray(chosen) || chosen.length !== p.hands.length
+        || chosen.some((r) => typeof r !== 'string' || !Object.hasOwn(PAYS, r))) fail(`Scegli com'è andata a ${p.name}`);
+      // 21 on a split or doubled hand is a normal win.
+      if (chosen.includes('blackjack') && (p.hands.length > 1 || p.hands[0].doubled)) fail(`${p.name} non può avere un blackjack`);
+      // Half chips do not exist: 3 to 2 is rounded down.
+      return { p, back: p.hands.reduce((tot, h, i) => tot + Math.floor(h.bet * PAYS[chosen[i]]), 0) };
+    });
+    // Pay out only after checking every hand.
+    const texts = payouts.map(({ p, back }) => {
+      const net = back - p.bet;
+      host.chips -= net;
+      p.chips += back;
+      Object.assign(p, { bet: 0, hands: [] });
+      return `${p.name} ${net > 0 ? '+' : ''}${net}`;
+    });
+    // The banker never blocks the evening: missing chips count as a top-up.
+    const missing = Math.max(0, -host.chips);
+    host.chips += missing;
+    host.received += missing;
+    return `Mano pagata. ${texts.join(' · ')}${missing ? `. ${host.name} si ricarica di ${missing}` : ''}`;
   },
 
   buy(t, me, { cards, board }) {
@@ -198,6 +262,7 @@ const actions = {
   },
 
   award(t, me, { winners, amount }) {
+    if (t.mode === 'blackjack') fail('Nel blackjack si paga ogni mano');
     if (!Array.isArray(winners)) fail('Scegli chi vince');
     if (t.mode !== 'poker') {
       int(amount, 1, 'Vincita');
@@ -237,14 +302,14 @@ const actions = {
   },
 };
 
-const HOST_ONLY = ['hand', 'award', 'give', 'undo'];
+const HOST_ONLY = ['hand', 'award', 'settle', 'give', 'undo'];
 
 function act(t, token, input) {
   const me = auth(t, token);
   const { type } = input;
   if (HOST_ONLY.includes(type) && me.id !== t.host) fail('Può farlo solo il banco', 403);
-  // Whoever awards or undoes must have seen the table's latest state.
-  if ((type === 'award' || type === 'undo') && input.version !== t.version) {
+  // Whoever awards, pays or undoes must have seen the table's latest state.
+  if (['award', 'settle', 'undo'].includes(type) && input.version !== t.version) {
     fail('Il tavolo è appena cambiato: ricontrolla e riprova', 409);
   }
 
@@ -293,7 +358,7 @@ function view(t, me) {
     code: t.code, mode: t.mode, version: t.version, startChips: t.startChips, sb: t.sb, bb: t.bb,
     blindsEvery: t.blindsEvery, blindsAt: t.blindsAt, cardPrice: t.cardPrice, boardPrice: t.cardPrice && t.cardPrice * BOARD_CARDS,
     host: t.host, me: me?.id ?? null, dealer: t.dealer, hand: t.hand, log: t.log,
-    pot: t.mode === 'poker' ? sum(t.players, (p) => p.bet) : t.pot,
+    pot: ['poker', 'blackjack'].includes(t.mode) ? sum(t.players, (p) => p.bet) : t.pot,
     toCall: me ? toCall(t, me) : 0,
     pots: canSettle(t) ? sidePots(t) : null,
     undo: t.undo.at(-1)?.text ?? null,

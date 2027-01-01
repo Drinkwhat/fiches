@@ -144,6 +144,53 @@ test('tombola: cards, caller\'s board at the price of 6, prizes and new game', (
   assert.throws(() => game.createTable('TEST22', { name: 'A', mode: 'tombola', startChips: 10 }), /cartella/);
 });
 
+test('blackjack: each outcome is paid from the banker\'s chips', () => {
+  const { t, act, id, chips, v } = setup('blackjack', [1000, 100, 100, 100, 100]);
+  for (const i of [1, 2, 3, 4]) act(i, 'bet', { amount: 15 });
+  assert.equal(v(0).pot, 60);
+  assert.throws(() => act(0, 'bet', { amount: 5 }), /banco non punta/);
+  assert.throws(() => act(1, 'bet', { amount: 5 }), /già puntato/);
+  assert.throws(() => act(0, 'award', { winners: [id(1)], amount: 5 }), /ogni mano/);
+  const results = { [id(1)]: ['lose'], [id(2)]: ['push'], [id(3)]: ['win'], [id(4)]: ['blackjack'] };
+  assert.throws(() => act(1, 'settle', { results }), { status: 403 });
+  assert.throws(() => act(0, 'settle', { results, version: -1 }), { status: 409 });
+  for (const bad of [undefined, [], ['win', 'win'], ['toString'], [['win']], 'win']) {
+    assert.throws(() => act(0, 'settle', { results: { ...results, [id(4)]: bad } }), /P4/);
+  }
+  assert.throws(() => act(0, 'settle'), /P1/);
+  assert.deepEqual(chips(), [1000, 85, 85, 85, 85]); // a refused payout moves nothing
+  act(0, 'settle', { results });
+  assert.deepEqual(chips(), [978, 85, 100, 115, 122]); // 3 to 2 on 15 is 22, rounded down
+  assert.deepEqual([v(0).pot, t.players[4].hands], [0, []]);
+  assert.throws(() => act(0, 'settle', { results }), /Nessuno/);
+});
+
+test('blackjack: double, split, undo and a banker who runs out', () => {
+  const { t, act, id, chips } = setup('blackjack', [10, 200]);
+  const hands = () => t.players[1].hands.map((h) => h.bet);
+  act(1, 'bet', { amount: 40 });
+  act(1, 'split', { hand: 0 });
+  act(1, 'double', { hand: 1 });
+  assert.deepEqual([hands(), t.players[1].bet, chips()[1]], [[40, 80], 120, 80]);
+  assert.throws(() => act(1, 'double', { hand: 1 }), /già raddoppiato/);
+  for (const hand of [-1, 2, 0.5, '0', undefined]) assert.throws(() => act(1, 'split', { hand }), /non trovata/);
+  assert.throws(() => act(0, 'settle', { results: { [id(1)]: ['blackjack', 'win'] } }), /blackjack/);
+  act(0, 'undo');
+  assert.deepEqual([hands(), chips()[1]], [[40, 40], 120]);
+  act(1, 'double', { hand: 1 });
+  act(0, 'settle', { results: { [id(1)]: ['lose', 'win'] } });
+  assert.deepEqual([chips(), t.players[0].received], [[0, 240], 40]); // 30 missing: topped up
+  act(0, 'undo');
+  assert.deepEqual([chips(), hands(), t.players[0].received], [[10, 80], [40, 80], 10]);
+  act(1, 'split', { hand: 0 }); act(1, 'split', { hand: 0 });
+  assert.throws(() => act(1, 'split', { hand: 0 }), /abbastanza/);
+  act(0, 'give', { id: id(1), amount: 100 });
+  assert.throws(() => act(1, 'split', { hand: 0 }), /massimo/);
+  act(0, 'settle', { results: { [id(1)]: ['push', 'lose', 'win', 'lose'] } });
+  const tot = (k) => t.players.reduce((n, p) => n + p[k], 0);
+  assert.equal(tot('chips') + tot('bet'), tot('received'));
+});
+
 test('undo reverts the move and does not remove players who joined later', () => {
   const { t, act, chips } = setup('free', [100, 100]);
   act(1, 'bet', { amount: 40 });

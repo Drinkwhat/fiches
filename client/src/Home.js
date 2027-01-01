@@ -4,6 +4,7 @@ import { Pile } from './Fiches';
 
 const GAMES = [
   ['poker', 'Poker', "Texas Hold'em, con bui e piatti secondari."],
+  ['blackjack', 'Blackjack', 'Chi crea il tavolo fa il banco: non punta, paga e incassa.'],
   ['tombola', 'Tombola', 'Si comprano cartelle e tabellone.'],
   ['free', 'Libero', 'Sette e mezzo, mercante in fiera e altri.'],
 ];

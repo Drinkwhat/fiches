@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import useTable from './useTable';
-import { blinds, fmt, tags } from './format';
+import { blinds, fmt, potName, tags } from './format';
 import { Piles } from './Fiches';
 import Sheet from './Sheet';
 
@@ -46,7 +46,7 @@ export function Board({ table }) {
       <div className={oval ? 'felt oval' : players.length > 18 ? 'felt many' : 'felt'}>
         <div className="center">
           <Piles amount={table.pot} table={table} />
-          <span>Piatto</span>
+          <span>{potName(table)}</span>
           <strong>{fmt(table.pot)}</strong>
           {table.pots?.length > 1 && (
             <small>{table.pots.map((p, i) => `${i ? `Secondario ${i}` : 'Principale'}: ${fmt(p.amount)}`).join(' · ')}</small>
@@ -81,6 +81,7 @@ export function Board({ table }) {
 
 const RULES = {
   poker: (t) => `Poker Texas Hold'em, bui ${blinds(t)}`,
+  blackjack: () => 'Blackjack, paga 3 a 2',
   tombola: (t) => `Tombola, cartella ${fmt(t.cardPrice)}, tabellone ${fmt(t.boardPrice)}`,
   free: () => 'Gioco libero',
 };

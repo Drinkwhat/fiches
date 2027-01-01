@@ -8,6 +8,9 @@ export function blinds({ sb, bb, blindsEvery, blindsAt }) {
   return `${now}, salgono alle ${new Date(blindsAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
+// In blackjack there is no shared pot: everyone plays against the banker.
+export const potName = ({ mode }) => (mode === 'blackjack' ? 'Puntate' : 'Piatto');
+
 export const tags = (table, p) => [
   p.id === table.dealer && 'Dealer',
   table.hand?.sbId === p.id && 'Piccolo buio',
@@ -16,6 +19,8 @@ export const tags = (table, p) => [
   p.inHand && !p.folded && !p.chips && 'All-in',
   p.cards > 0 && `${p.cards} ${p.cards === 1 ? 'cartella' : 'cartelle'}`,
   p.board && 'Tabellone',
+  p.hands?.length > 1 && `${p.hands.length} mani`,
+  p.hands?.some((h) => h.doubled) && 'Raddoppio',
   p.away && 'In pausa',
   p.id === table.host && 'Banco',
 ].filter(Boolean);

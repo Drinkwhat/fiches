@@ -5,7 +5,7 @@ import { fmt } from './format';
 export default function Bank({ table, act, busy }) {
   return (
     <>
-      {table.mode !== 'poker' && <FreeAward table={table} act={act} busy={busy} />}
+      {['tombola', 'free'].includes(table.mode) && <FreeAward table={table} act={act} busy={busy} />}
       <Give table={table} act={act} busy={busy} />
       {table.undo && (
         <button className="btn wide" disabled={busy} onClick={() => act('undo')}>Annulla: {table.undo}</button>
@@ -57,6 +57,46 @@ export function PokerAward({ table, act, busy, onBack }) {
         </button>
       </div>
     </div>
+  );
+}
+
+const OUTCOMES = [['lose', 'Perde'], ['push', 'Pari'], ['win', 'Vince'], ['blackjack', 'Blackjack']];
+
+// Blackjack: how each hand went against the banker. Everything is paid together.
+export function BlackjackPay({ table, act, busy, onDone }) {
+  const [chosen, setChosen] = useState({}); // "player:hand" -> outcome
+  const rows = table.players.flatMap((p) => p.hands.map((h, i) => ({
+    key: `${p.id}:${i}`, bet: h.bet, natural: p.hands.length === 1 && !h.doubled,
+    name: p.hands.length > 1 ? `${p.name}, mano ${i + 1}` : p.name,
+  })));
+  if (!rows.length) return <p className="hint">Nessuno ha puntato.</p>;
+
+  const all = (result) => setChosen(Object.fromEntries(rows.map((r) => [r.key, result])));
+  const pay = async () => {
+    const results = Object.fromEntries(table.players.filter((p) => p.hands.length)
+      .map((p) => [p.id, p.hands.map((_, i) => chosen[`${p.id}:${i}`])]));
+    if (await act('settle', { results })) onDone();
+  };
+  return (
+    <>
+      {rows.length > 1 && (
+        <div className="row">
+          <button className="btn" onClick={() => all('lose')}>Perdono tutti</button>
+          <button className="btn" onClick={() => all('win')}>Vincono tutti</button>
+        </div>
+      )}
+      {rows.map(({ key, name, bet, natural }) => (
+        <div key={key} className="field" role="group" aria-label={`${name}, ${fmt(bet)}`}>
+          <span>{name}: {fmt(bet)}</span>
+          <div className="presets">
+            {OUTCOMES.filter(([id]) => natural || id !== 'blackjack').map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={chosen[key] === id} onClick={() => setChosen({ ...chosen, [key]: id })}>{label}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button className="btn primary wide" disabled={busy || rows.some((r) => !chosen[r.key])} onClick={pay}>Paga e chiudi</button>
+    </>
   );
 }
 

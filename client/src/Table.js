@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { api, session } from './api';
-import { blinds, fmt, tags } from './format';
+import { blinds, fmt, potName, tags } from './format';
 import useTable from './useTable';
 import { Board, InviteCode, Log } from './Board';
-import Bank, { PokerAward } from './Bank';
+import Bank, { BlackjackPay, PokerAward } from './Bank';
 import { Flight, MixedPile, Piles, Tray } from './Fiches';
 import Sheet from './Sheet';
 
@@ -51,6 +51,8 @@ export default function Table({ code, token, onExit }) {
   const sheets = {
     players: ['Giocatori', <><Players table={table} act={act} busy={busy} isHost={isHost} /><h3>Ultime mosse</h3><Log log={table.log} /></>],
     bank: ['Banco', <Bank table={table} act={act} busy={busy} />],
+    // The key resets the choices when the bets change.
+    pay: ['Com\'è andata?', <BlackjackPay key={JSON.stringify(table.players.map((p) => p.hands))} table={table} act={act} busy={busy} onDone={() => setSheet(null)} />],
     invite: ['Invita', <InviteCode code={code} />],
   };
   const open = (id) => { setError(''); setSheet(id); };
@@ -84,9 +86,9 @@ export default function Table({ code, token, onExit }) {
           );
         })}
 
-        <section className="pot" aria-label="Piatto">
+        <section className="pot" aria-label={potName(table)}>
           <span ref={pot} className="pot-chips"><Piles amount={table.pot} table={table} /></span>
-          <span>Piatto</span>
+          <span>{potName(table)}</span>
           <strong>{fmt(table.pot)}</strong>
           {table.mode === 'poker' && <small>Bui {blinds(table)}</small>}
         </section>
@@ -116,6 +118,7 @@ const outOfChips = 'Hai finito le fiches: chiedi una ricarica al banco.';
 
 function BetControls(props) {
   if (props.table.mode === 'poker') return <PokerControls {...props} />;
+  if (props.table.mode === 'blackjack') return <BlackjackControls {...props} />;
   if (props.table.mode === 'tombola') return <TombolaControls {...props} />;
   return <FreeControls {...props} />;
 }
@@ -234,6 +237,35 @@ function Amount({ label, note, table, pile, max, value, touched, onChange, onRes
 const AwardButton = ({ table, isHost, open }) => isHost && table.pot > 0 && (
   <button className="btn wide" onClick={() => open('bank')}>Assegna il piatto</button>
 );
+
+function BlackjackControls(props) {
+  const { table, me, act, busy, isHost, open } = props;
+  if (!isHost && !me.hands.length) return <FreeControls {...props} />;
+  return (
+    <>
+      <Tray amount={me.chips} table={table} />
+      <div className="dock">
+        {isHost ? (
+          table.players.length < 2
+            ? <button className="btn primary wide" onClick={() => open('invite')}>Invita i giocatori</button>
+            : table.pot > 0
+              ? <button className="btn primary wide" onClick={() => open('pay')}>Paga le mani</button>
+              : <p className="wait" role="status">In attesa delle puntate.</p>
+        ) : me.hands.map((h, i) => (
+          <div key={i} className="hand" role="group" aria-label={`Mano ${i + 1}`}>
+            <p>{me.hands.length > 1 ? `Mano ${i + 1}` : 'La tua mano'} <b>{fmt(h.bet)}</b></p>
+            {h.doubled ? <span className="hint">Raddoppiata</span> : (
+              <>
+                <button className="btn small" disabled={busy || h.bet > me.chips} onClick={() => act('double', { hand: i })}>Raddoppia</button>
+                {me.hands.length < 4 && <button className="btn small" disabled={busy || h.bet > me.chips} onClick={() => act('split', { hand: i })}>Dividi</button>}
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 function TombolaControls({ table, me, act, busy, isHost, open }) {
   const [cards, setCards] = useState(1);

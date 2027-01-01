@@ -9,6 +9,7 @@ Poker chips on your phone, real cards on the table. *Fiches* is Italian for poke
 
 - **Separate tables**: whoever creates a table is the banker and invites the others with a code or QR.
 - **Texas Hold'em poker**: automatic blinds and dealer button, blinds that double every so many minutes (set when creating the table, applied from the next hand), call, raise (minimum, half pot, pot, maximum), fold, all-in and side pots. Players keep track of turns themselves.
+- **Blackjack**: whoever creates the table is the dealer. Players bet, double and split; the dealer marks how each hand went and the app pays from the dealer's chips (blackjack pays 3 to 2, rounded down). If the dealer runs out, the missing chips count as a top-up.
 - **Big screen**: on a computer or TV, choose "Schermo" and enter the code to show the whole table without taking a seat. Phones show only that player's own situation; anyone playing from a computer sees both.
 - **Tombola** (Italian bingo): the table's creator sets the price of a card; the caller's board (*tabellone*) costs as much as 6 cards. The banker awards prizes from the pot, and once it is empty everyone buys new cards.
 - **Free play**: bet whenever you like; the banker awards the pot, in parts if needed.

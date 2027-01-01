@@ -184,6 +184,10 @@ form { display: grid; gap: .7rem; }
 .actions b { font: 800 1.2rem/1.2 var(--number); }
 .check { display: grid; align-content: center; text-align: center; font-weight: 650; }
 .check small { font-weight: 400; font-size: .8125rem; color: var(--muted); }
+.hand { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.hand p { flex: 1; font-weight: 600; }
+.hand p b { display: block; font: 800 1.2rem/1.2 var(--number); }
+.hand .btn { padding-inline: .75rem; }
 .stepper { display: grid; grid-template-columns: 4rem 1fr 4rem; gap: .6rem; align-items: center; text-align: center; }
 .stepper .btn { font-size: 1.35rem; }
 .stepper output { font: 800 1.75rem/1 var(--number); }
